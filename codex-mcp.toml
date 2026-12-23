@@ -1,0 +1,13 @@
+# Example Codex stdio MCP stanza. Replace both absolute paths, then merge this
+# table into ~/.codex/config.toml. The server remains read-only by default.
+# Do not add --write unless a trusted local client has a reviewed write workflow.
+
+[mcp_servers.health_observatory]
+command = "/absolute/path/to/health-observatory/.venv/bin/python"
+args = ["-m", "health_observatory", "mcp"]
+cwd = "/absolute/path/to/health-observatory"
+startup_timeout_sec = 30
+
+[mcp_servers.health_observatory.env]
+# The server uses this checkout's personal-data directory by default.
+HEALTH_TIMEZONE = "Asia/Kolkata"

@@ -1,0 +1,88 @@
+<style>
+#gate,#compose{margin:auto;color:#173b35;background:#f7faf7;width:min(90vw,420px);border:0;border-radius:24px;box-shadow:0 22px 60px #092f3830;padding:28px;box-sizing:border-box}
+#gate::backdrop,#compose::backdrop{background:#102e2bce}
+#gate h1,#compose h2{font-size:27px;line-height:1.2;margin:12px 0}
+#gate p,#compose p{font:15px/1.5 system-ui;margin:14px 0}
+#gate input,#compose input,#compose textarea{display:block;width:100%;box-sizing:border-box;font:16px system-ui;background:white;color:#153c35;margin:8px 0 18px;border:1px solid #bccdc6;padding:13px;border-radius:12px}
+#gate button,#compose button{padding:12px 18px;border-radius:22px;background:#153c35;color:white;font-size:15px}
+#compose button[type=button]{background:#e4eeea;color:#153c35}
+#compose textarea{min-height:150px}
+</style>
+<dialog id="gate"><form id="unlock">
+<small>HEALTH OBSERVATORY</small><h1>Unlock your dashboard</h1>
+<p>Use your private pairing code from the Mac. Your browser decrypts the data on this device.</p>
+<label>Pairing code<input id="pairing" type="password" autocomplete="current-password" required maxlength="64" minlength="64"></label>
+<button>Unlock</button><p id="feedback" role="status"></p></form></dialog>
+<dialog id="compose"><form id="entry"><h2>Log a workout</h2>
+<p>Paste your notes or a structured draft from ChatGPT. The Mac imports it for review after syncing.</p>
+<label>Workout date<input type="date" required id="dateInput"></label>
+<label>Workout note<textarea id="noteInput" required maxlength="8000"></textarea></label>
+<button id="send">Send to Mac</button> <button type="button" id="cancel">Close</button>
+<p role="status" id="receipt"></p></form></dialog>
+<script>
+(()=>{
+const el=id=>document.getElementById(id), enc=new TextEncoder()
+const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('')
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+const gate=el('gate'), compose=el('compose')
+gate.oncancel=e=>e.preventDefault()
+gate.showModal()
+let key,token,retry
+const api=(path,options={})=>fetch('/api/'+path,{...options,cache:'no-store',redirect:'error',headers:{Authorization:'Bearer '+token}})
+el('unlock').onsubmit=async e=>{
+  e.preventDefault()
+  const input=el('pairing'),code=input.value.trim()
+  input.value=''
+  el('feedback').textContent='Opening…'
+  try{
+    if(!/^[a-f0-9]{64}$/.test(code))throw Error()
+    const seed=await crypto.subtle.importKey('raw',Uint8Array.from(code.match(/../g),x=>parseInt(x,16)),'HKDF',false,['deriveBits'])
+    const derive=name=>crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(32),info:enc.encode('observatory-v1/'+name)},seed,256)
+    key=await crypto.subtle.importKey('raw',await derive('data'),'AES-GCM',false,['encrypt','decrypt'])
+    token=hex(await derive('phone'))
+    const res=await api('progress')
+    if(!res.ok) {el('feedback').textContent=res.status===404?'Waiting for the first Mac sync.':'Access unavailable. Check your pairing code or retry.';return}
+    const raw=bytes(await res.text())
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12),additionalData:enc.encode('progress')},key,raw.slice(12))
+    const data=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).json()
+    if(data.synthetic!==/*SYNTHETIC*/)throw Error()
+    mount(data)
+    el('log-workout').onclick=()=>{
+      el('dateInput').value ||= new Intl.DateTimeFormat('sv-SE',{timeZone:data.zone}).format(new Date())
+      compose.showModal()
+    }
+    gate.close()
+  }catch{el('feedback').textContent='Unable to open the snapshot. Check your code and connection.'}
+}
+el('cancel').onclick=()=>compose.close()
+el('entry').onsubmit=async e=>{
+  e.preventDefault()
+  const feedback=el('receipt'),send=el('send'),day=el('dateInput').value,text=el('noteInput').value.trim()
+  if(!text)return
+  send.disabled=true
+  try{
+    let note={text,day}
+    if(text.startsWith('{')){
+      const obj=JSON.parse(text)
+      if(obj.day!==day||!obj.text||!Array.isArray(obj.draft?.exercises))throw Error()
+      note={day,text:obj.text,draft:obj.draft}
+    }
+    if(!retry||retry.input!==day+text){
+      const event=crypto.randomUUID(),iv=crypto.getRandomValues(new Uint8Array(12))
+      const plain=enc.encode(JSON.stringify({...note,event,created:new Date().toISOString()}))
+      const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode('note/'+event)},key,plain)
+      retry={event,input:day+text,body:btoa(String.fromCharCode(...iv,...new Uint8Array(sealed)))}
+    }
+    const r=await api('notes/'+retry.event,{method:'PUT',body:retry.body})
+    if(!r.ok)throw Error()
+    feedback.textContent='Queued for the Mac. Check the local journal for review.'
+    el('noteInput').value=''
+    retry=null
+  }catch{feedback.textContent='Submission unconfirmed. Check the date and format or retry without editing.'}
+  finally{send.disabled=false}
+}
+function mount(payload){
+/*APPLICATION*/
+}
+})()
+</script>

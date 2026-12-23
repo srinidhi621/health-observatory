@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health Observatory · Garmin history</title>
+<style>
+:root{color-scheme:light;--paper:#f5f4ee;--card:#fffef9;--ink:#192e29;--sub:#4f635c;--line:#d5ddd4;--green:#11624d;--blue:#366589;--red:#a24f3d}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 "Avenir Next",system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:44px 32px}header{border-top:4px solid var(--green);padding:22px 0 12px}
+h1,h2,p{margin:0}h1{font:normal clamp(36px,6vw,62px)/1.1 Georgia,serif;letter-spacing:-.04em}h2{font:normal 26px/1.2 Georgia,serif}
+.sub,footer{color:var(--sub);font-size:14px}.controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:15px 0}
+select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid #83988d;border-radius:5px;padding:6px 10px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:18px 0;margin-bottom:22px}
+.stat strong{display:block;font-size:clamp(22px,4vw,34px);line-height:1.2;font-variant-numeric:tabular-nums}.stat span{color:var(--sub);font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.panel{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px}.wide{grid-column:1/-1}
+.chart{height:235px}.chart:empty{height:0}.caption{color:var(--sub);margin:5px 0 12px;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 5px;border-bottom:1px solid var(--line)}th{color:var(--sub);font-weight:500}
+td:last-child,th:last-child{text-align:right}.nav{margin:12px 0 0;display:flex;align-items:center;gap:12px}.nav span{font-size:14px;color:var(--sub)}
+footer{padding:18px 0}button:disabled{opacity:.45}@media(max-width:700px){main{padding:22px 14px}.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr;gap:15px}.panel{padding:15px}}
+</style>
+<main><header><h1>Health Observatory</h1><p class="sub" id="asof"></p></header>
+<div class="controls"><strong id="coverage">Garmin history</strong><label>Show <select id="period"><option value="0">Full history</option><option value="84">Last 12 weeks</option><option value="28">Last 4 weeks</option></select></label></div>
+<div class="stats" id="stats"></div><div class="grid">
+<section class="panel wide"><h2>Recorded activity</h2><p class="caption">Sessions per week, starting Monday. The first and last weeks can be partial.</p><div class="chart" id="activityChart"></div></section>
+<section class="panel"><h2>Sleep score</h2><p class="caption">Garmin score per night. Gaps indicate missing scores.</p><div class="chart" id="sleepChart"></div></section>
+<section class="panel"><h2>Resting heart rate</h2><p class="caption">Daily resting heart rate in beats per minute.</p><div class="chart" id="heartChart"></div></section>
+<section class="panel wide"><h2>Workout markers</h2><p class="caption">Possible gym sessions from the first and last machine recordings. Select a pair to see the window for your exercise note.</p><label>Garmin pair <select id="visit"></select></label><p id="visitDetails"></p></section>
+<section class="panel wide"><h2>Activity log</h2><p class="caption">Garmin start time and elapsed duration for each recorded session.</p><table><thead><tr><th>Date</th><th>Time</th><th>Activity</th><th>Duration</th></tr></thead><tbody id="activities"></tbody></table><div class="nav"><button id="prev">Newer</button><button id="next">Older</button><span id="page"></span></div></section></div>
+<footer>Private snapshot. To add a workout note and review its Garmin markers, open the local workout dashboard.</footer></main>
+<script>/*PLOTLY_BUNDLE*/</script>
+<script>
+const historyData=/*HISTORY_DATA*/;
+const byId=id=>document.getElementById(id);
+const dates=[...new Set([...Object.keys(historyData.days),...historyData.activities.map(x=>x.day)])].sort();
+const millis=86400000, iso=d=>new Date(d).toISOString().slice(0,10), stamp=d=>Date.parse(d+"T00:00:00Z");
+const formatDate=d=>new Date(stamp(d)).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+let page=0, filtered=[];
+function showVisit(){
+  const selected=byId("visit").value;
+  if(selected===""){byId("visitDetails").textContent="No complete marker pair in this period.";return}
+  const v=historyData.visits[Number(selected)];
+  byId("visitDetails").textContent="Warmup: "+v.warmup+"  ·  Exercise window: "+v.between+"  ·  Cooldown: "+v.cooldown
+}
+function listVisits(first,last){
+  const select=byId("visit");select.replaceChildren();
+  historyData.visits.map((v,i)=>({v,i})).reverse().filter(({v})=>v.day>=first&&v.day<=last).forEach(({v,i})=>{
+    const option=document.createElement("option");option.value=String(i);option.textContent=formatDate(v.day)+" · "+v.between;select.append(option)
+  });
+  select.disabled=!select.options.length;showVisit()
+}
+byId("asof").textContent=(historyData.synthetic?"Synthetic demo · ":"")+"Local snapshot · "+historyData.asOf+" · "+historyData.zone;
+function table(){
+  const size=12, body=byId("activities");body.replaceChildren();
+  filtered.slice(page*size,(page+1)*size).forEach(a=>{
+    const tr=document.createElement("tr");
+    const mins=a.seconds==null||a.seconds<0?"—":Math.floor(a.seconds/60)+"m "+String(a.seconds%60).padStart(2,"0")+"s";
+    for(const v of [formatDate(a.day),a.time,a.name,mins]){const td=document.createElement("td");td.textContent=v;tr.append(td)}
+    body.append(tr)
+  });
+  byId("page").textContent=filtered.length?(page*size+1)+"–"+Math.min((page+1)*size,filtered.length)+" of "+filtered.length:"No activities in this period";
+  byId("prev").disabled=!page;byId("next").disabled=(page+1)*size>=filtered.length
+}
+function plot(id,trace,label,zero=false){
+  Plotly.react(id,[trace],{margin:{l:45,r:12,t:4,b:44},paper_bgcolor:"transparent",plot_bgcolor:"transparent",font:{family:"system-ui",color:"#43574f"},showlegend:false,
+    xaxis:{type:"date",showgrid:false,automargin:true},yaxis:{title:{text:label,font:{size:11}},rangemode:zero?"tozero":"normal",gridcolor:"#dce3da",automargin:true},
+    hovermode:"closest"},{responsive:true,displayModeBar:false,scrollZoom:false})
+}
+function render(){
+  if(!dates.length){byId("coverage").textContent="No Garmin history in this snapshot";table();return}
+  const last=dates[dates.length-1], period=Number(byId("period").value);
+  const first=period?iso(Math.max(stamp(dates[0]),stamp(last)-(period-1)*millis)):dates[0];
+  const days=[];for(let d=stamp(first);d<=stamp(last);d+=millis)days.push(iso(d));
+  const daily=days.map(d=>historyData.days[d]||{});
+  byId("coverage").textContent=formatDate(first)+" – "+formatDate(last);
+  filtered=historyData.activities.filter(a=>a.day>=first&&a.day<=last).slice().reverse();page=0;
+  listVisits(first,last);
+  const stats=byId("stats");stats.replaceChildren();
+  for(const [n,title] of [[daily.filter(r=>r.steps!=null).length,"Days with steps"],[daily.filter(r=>r.sleep_score!=null).length,"Scored nights"],[filtered.length,"Recorded activities"],[new Set(filtered.map(a=>a.day)).size,"Active recording days"]]){
+    const div=document.createElement("div"),val=document.createElement("strong"),lab=document.createElement("span");div.className="stat";val.textContent=n;lab.textContent=title;div.append(val,lab);stats.append(div)
+  }
+  const monday=d=>iso(stamp(d)-(new Date(stamp(d)).getUTCDay()+6)%7*millis), weeks=new Map(days.map(d=>[monday(d),0]));
+  filtered.forEach(a=>weeks.set(monday(a.day),weeks.get(monday(a.day))+1));
+  plot("activityChart",{x:[...weeks.keys()],y:[...weeks.values()],type:"bar",marker:{color:"#25765d"},hovertemplate:"Week of %{x|%e %b}: %{y} sessions<extra></extra>"},"Sessions",true);
+  for(const [id,metric,color,label] of [["sleepChart","sleep_score","#366589","Score"],["heartChart","resting_hr","#a24f3d","bpm"]]){
+    plot(id,{x:days,y:daily.map(r=>r[metric]??null),type:"scatter",mode:"lines+markers",line:{color,width:2},marker:{size:3},connectgaps:false,hovertemplate:"%{x|%e %b}: %{y}<extra></extra>"},label)
+  }
+  table()
+}
+byId("period").onchange=render;byId("visit").onchange=showVisit;byId("prev").onclick=()=>{page--;table()};byId("next").onclick=()=>{page++;table()};render()
+</script></html>
