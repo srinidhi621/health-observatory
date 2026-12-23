@@ -2,12 +2,9 @@
 
 ## Review without live data
 
-Run `.venv/bin/python -m portal.preview` from the checkout and open
-`Health-Observatory-Preview.html` on the Mac. This standalone preview uses
-the isolated demo and generated examples. Its workout form sends nothing.
-For a local dashboard with actual data, run
-`.venv/bin/python -m health_observatory export-progress`.
-The lightweight journal also serves /progress with a fresh database read.
+To try the dashboard without sharing any data, run `.venv/bin/python -m portal.preview` from the project folder. Open `Health-Observatory-Preview.html` on the Mac. The preview uses the isolated demo and generated examples. Its form sends nothing.
+
+To see your own records, run `.venv/bin/python -m health_observatory export-progress`. The lightweight journal also reads the database each time you open `/progress`.
 
 ## One workout conversation
 
@@ -23,26 +20,17 @@ project. Use this instruction for a new chat:
 > query the current data and include its coverage date. If you have no live
 > tools, tell me that and give me the JSON handoff below for Log workout.
 
-A ChatGPT title never grants tool access. A normal chat without a connected
-tool can produce the following JSON for the phone form. Choose the matching
-date. The Mac validates it before saving a pending note.
+Naming the chat does not connect it to your Mac. [Test the connection](../DOT_INSTRUCTIONS.md#safe-pilot-sequence) before relying on a chat response. If the tools are missing, paste plain text or JSON like this into **Log workout**. Choose the matching date. The Mac checks the entry before saving it as a pending note.
 
 ```json
 {"day":"2026-01-01","text":"Cable row 2x8","draft":{"exercises":[{"name":"Cable row","sets":[{"reps":8},{"reps":8}]}],"questions":[]}}
 ```
 
-A plain-text note is also accepted. To see the actual data in a conversation
-without remote MCP, use this local project. No agent has permission to
-periodically read your conversation. The GitHub connector alone cannot read
-the encrypted data. Never give a chat the pairing code.
+Use a local project session to query your records without remote MCP. No agent has permission to check your conversation periodically. The GitHub connector alone cannot read encrypted records. Never share the pairing code in chat.
 
 ## Production checklist
 
-The public demo has no backend. The optional private deployment requires a
-Cloudflare Worker with a dedicated HTTPS hostname, a KV namespace and a
-separate **private** GitHub repository for encrypted history. Start with an
-isolated demo store, its own keys and a separate KV namespace. Do not share a
-deployment with other users.
+The public demo has no backend. To use the private phone dashboard, you need a Cloudflare Worker on a dedicated HTTPS hostname, a KV namespace and a separate **private** GitHub repository for encrypted history. Test with an isolated demo database, separate keys and a separate KV namespace. Keep each deployment private to one user.
 
 Run setup locally before creating `personal-data/state/portal-config.json`.
 For a demo store, put the file in its own `state/` folder instead. Replace the
@@ -58,41 +46,31 @@ GitHub account ID from `gh api user --jq .id`, and CLI configuration directory.
 }
 ```
 
-Restrict this file to the owner (`chmod 600`). The same origin must be used to
-build the Worker and run the relay. The CLI account and repository owner must
-match the configured ID. For a dry run, substitute the demo directory for
-`personal-data` below and pass `--data-dir .runtime/demo` before `relay`.
+Run `chmod 600` on the configuration file so only you can read or change it. Use the same origin for the Worker build and the relay. The GitHub CLI account and repository owner must both match the configured ID. For a dry run, replace `personal-data` below with the demo directory and put `--data-dir .runtime/demo` before `relay`.
 
 1. Build with `.venv/bin/python -m portal.build --data-dir personal-data`.
-   This provisions distinct local phone and publisher secrets only if absent.
-   Deploy stdout as an ES module Worker with the SEALED KV binding, logs off,
+   The build creates separate phone and publisher secrets if they are missing.
+   Deploy the command’s standard output as an ES module Worker with the SEALED KV binding, logs off,
    workers.dev and preview URLs disabled. Publish only the generated module,
    which contains SHA-256 token fingerprints and no dataset or private keys.
    Never deploy the local progress export. Switching modes requires rebuilding
    the module with the correct data root.
 2. Authenticate the configured personal GitHub CLI profile. Run
    `.venv/bin/python -m health_observatory relay` once from the Mac.
-   Verify the phone opens with the owner-only code at
-   personal-data/state/portal-pairing.txt, stored in a password manager.
+   Save the owner-only code from `personal-data/state/portal-pairing.txt` in a password manager. Use it to unlock the dashboard on your phone.
    A reload requires unlocking again. The code authorizes both reading and
    submitting drafts. Closing the tab ends that browser session.
 3. After checking the first upload, run
    `.venv/bin/python -m health_observatory scheduler install sync portal`.
-   The Mac polls Garmin every 30 minutes and the phone relay every 15 while
-   logged in and awake. Remove with the same command using remove.
-   The Workers endpoint has no GitHub or Garmin credential. GitHub holds the
+   The Mac polls Garmin every 30 minutes and the phone relay every 15 minutes while
+   logged in and awake. To stop both schedules, replace `install` with `remove`.
+   The Worker endpoint has no GitHub or Garmin credential. GitHub holds the
    first successful encrypted snapshot per day, not a live copy of the inbox.
-4. Confirm submissions appear under Pending review before using live. For
-   integration verification use the synthetic root first, check wrong keys,
-   duplicate events, the four tabs, and encrypted import. KV is eventually
-   consistent. Invalid drafts stay queued for operator review. Uninstall the
+4. Before you switch to live data, check **Pending review** for your sample submission. Test wrong keys, duplicate events, all four tabs and encrypted import. Cloudflare KV uses eventual consistency, so changes may take time to appear. Invalid drafts stay queued for operator review. Uninstall the
    agents and remove the custom domain to stop remote use. Rotate credentials
    by archiving local secrets securely and rebuilding. Resolve old pending
    messages before rotation. Previously copied ciphertext is not revoked.
 
 ## Capacity
 
-Use existing free quotas. Do not activate a paid plan. A snapshot exceeding
-850,000 encoded bytes stops publishing and must be partitioned. Monitor
-repository size and account usage before changing cadence. No GitHub Actions,
-LFS, external AI calls or always-running hosted database are required.
+Stay within the free quotas. Do not activate a paid plan. If an encoded snapshot exceeds 850,000 bytes, publishing stops. Split the snapshot before trying again. Check repository size and account usage before increasing the upload frequency. You need no GitHub Actions, LFS, external AI calls or continuously running hosted database.

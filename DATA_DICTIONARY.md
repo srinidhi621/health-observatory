@@ -1,28 +1,30 @@
 # Data dictionary
 
-SQLite is the authoritative operational schema. `Store.publish()` writes a bounded, immutable Parquet snapshot of the tables listed below. All event timestamps are stored as ISO-8601 UTC timestamps with microseconds. Inputs must contain a timezone offset; `HEALTH_TIMEZONE` (default `Asia/Kolkata`) controls local-day grouping and report labels.
+Use SQLite for current records. `Store.publish()` exports a bounded, immutable copy of the tables listed below to Parquet.
+
+Include a timezone offset in every event timestamp. The app stores times in UTC using ISO-8601 with microseconds. `HEALTH_TIMEZONE` (default `Asia/Kolkata`) sets the local day for grouping and report labels.
 
 ## Normalized observations
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Stable content-derived observation identifier. |
+| `id` | Stable ID derived from the observation content. |
 | `kind` | `daily`, `sample`, `activity`, `marker`, `sleep`, `stage`, or `body`. |
 | `metric` | Metric or event key, for example `heart_rate`, `sleep_score`, `strength_training`, or `set`. |
-| `at`, `until` | UTC observation/interval start and optional end timestamp as supplied by the adapter; interval meaning depends on observation kind. |
-| `value`, `unit` | Non-negative numeric measure and normalized unit; event rows often have no value. |
+| `at`, `until` | The adapter supplies a UTC start and an optional end. The observation kind determines what the interval means. |
+| `value`, `unit` | Non-negative numeric measure and normalized unit. Event rows often have no value. |
 | `activity`, `device` | Optional Garmin activity identifier and device label. |
 | `original` | Source timestamp string, when retained by the adapter. |
 | `zone` | Local time zone associated with the source day, when known. |
 | `granularity` | Usually `sample` or `calendar_day`. Daily summary values are not individual sensor samples. |
-| `basis` | Source basis; imported Garmin values default to `measured`. |
+| `basis` | How the value was obtained. Imported Garmin values default to `measured`. |
 | `extra` | JSON adapter metadata such as source calendar date, Garmin activity ID, FIT event type, or set type. |
 | `available` | Source availability/update timestamp when Garmin provides one. |
 | `ingested` | UTC time the row was last inserted or refreshed. |
 
 ### Current metric vocabulary
 
-The schema is open to known future metric strings. Current adapters map these Garmin fields and event families:
+The schema allows additional metric names as support grows. The table lists the Garmin fields and events that the current readers recognize.
 
 | Metrics | Units or values | Source shape |
 | --- | --- | --- |
@@ -35,11 +37,11 @@ The schema is open to known future metric strings. Current adapters map these Ga
 | `set`, `lap`, `event` | FIT event/interval; timing and selected message fields in `extra` | Original activity FIT |
 | Sleep level label | Garmin FIT sleep-stage label | FIT sleep-level message |
 
-Absence of a metric row is not equivalent to zero. Aggregates and coverage queries can use local calendar days, while source `at` timestamps remain UTC.
+A missing row means the value is unknown. Do not count it as zero. Aggregates and coverage checks can group readings by local day while `at` stays in UTC.
 
 ### Historical account export
 
-The account export and the Personal API use different JSON shapes. The importer reconciles supported fields by metric definition and unit.
+Garmin uses different JSON formats for the account export and Personal API. The importer matches supported fields by metric definition and unit.
 
 | Source | Normalized observations |
 | --- | --- |
@@ -51,7 +53,7 @@ The account export and the Personal API use different JSON shapes. The importer 
 
 ## User-entered records
 
-The `records` table holds versioned events. The `payload` is JSON validated by the write operation model.
+The `records` table keeps the current version of each event. The model for each write checks its JSON `payload` before saving it.
 
 | `kind` | Key payload fields | Meaning |
 | --- | --- | --- |
@@ -68,7 +70,7 @@ The `records` table holds versioned events. The `payload` is JSON validated by t
 
 Each current record row includes `id`, `kind`, optional `session`, `at`, `revision`, `payload`, and `updated`. `revisions` records each prior payload with its operation, actor, receive time, and revision number. Corrections require the current `expected_revision`.
 
-Load conventions are `total`, `per_dumbbell`, `machine`, `bodyweight`, `assisted`, and `unspecified`. Progression calculations only compute volume when the load convention is compatible and, for per-dumbbell loads, the implement count is known.
+Choose the load convention that describes what you recorded. The options are `total`, `per_dumbbell`, `machine`, `bodyweight`, `assisted` and `unspecified`. The app calculates training volume only for compatible loads. For `per_dumbbell`, it also needs the number of dumbbells.
 
 ## Operational tables
 
@@ -86,6 +88,8 @@ Load conventions are `total`, `per_dumbbell`, `machine`, `bodyweight`, `assisted
 
 ## Raw files and snapshots
 
-`raw/` stores content-addressed immutable blobs named by SHA-256. `provenance.blob` resolves to the filename. `quarantine/` contains small references to archived blobs that require review, not a second copy of the input. The snapshot exporter writes Zstandard-compressed Parquet files under `snapshots/<version>/`; `state/current.json` selects the last completed export. Routine journal writes, imports and syncs leave this pointer unchanged. The exporter retains the latest two versions and skips older versions with active leases. Live queries read SQLite directly.
+Each file in `raw/` is immutable. Its SHA-256 hash is its filename and matches `provenance.blob`. For items that need review, `quarantine/` holds a small reference to the archived file.
 
-Personal and synthetic data roots are separate. A demo root contains `state/SYNTHETIC`; analytics responses include this flag so demo outputs are distinguishable.
+The exporter writes Zstandard-compressed Parquet files to `snapshots/<version>/`. Check `state/current.json` for the last complete export. Journal writes, imports and syncs leave that pointer unchanged. The exporter keeps the latest two versions and any older versions that readers still hold under active leases. Live queries read SQLite directly.
+
+Keep sample and personal records in separate folders. A demo folder contains `state/SYNTHETIC`. Check the synthetic flag in analytics responses to tell which database answered.

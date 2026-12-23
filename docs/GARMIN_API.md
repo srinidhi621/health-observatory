@@ -1,10 +1,12 @@
 # Garmin Connect Personal API contract
 
-Reviewed against Garmin's [Personal API Swagger](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/) and the official [Garmin Personal API Python client](https://github.com/garmin/connect-personal-api-python/blob/main/src/garmin_personal_api/client.py) on 2026-12-11. The Swagger page identifies the document as **Garmin Connect Personal API 1.0.0 (OAS3)**. Runtime sync downloads the published OpenAPI document and checks each selected path and its query parameters before requesting data. No account data or API key was used for this review; response shapes are covered with fixtures and should be treated as contract-verified, not live-account-verified.
+This guide reflects a review of Garmin's [Personal API Swagger](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/) and the official [Garmin Personal API Python client](https://github.com/garmin/connect-personal-api-python/blob/main/src/garmin_personal_api/client.py) on 2026-12-11. The Swagger page identifies the document as **Garmin Connect Personal API 1.0.0 (OAS3)**. Before requesting data, sync downloads the published OpenAPI document and checks each selected path and its query parameters.
+
+The review used no account data or API key. Fixtures check example response formats against the contract. They cannot verify what a live account returns.
 
 ## Endpoint capability matrix
 
-“Verified” means the path exists in Garmin's published Personal API Swagger. Parameter names below are also corroborated by Garmin's official client when it has a wrapper. Runtime checks reject a missing path, an unknown query parameter, or a missing required query parameter. The implementation does not validate response bodies against the OpenAPI schema.
+“Verified” means the path appears in Garmin’s published Personal API Swagger. Where Garmin’s official client provides a wrapper, it also confirms the parameter names. At runtime, the app rejects missing paths, unknown query parameters and missing required parameters. It does not check response bodies against the OpenAPI schema.
 
 | Stream | Request used by this integration | Contract state | Normalized data and limits |
 | --- | --- | --- | --- |
@@ -23,22 +25,32 @@ Reviewed against Garmin's [Personal API Swagger](https://developer.garmin.com/gc
 
 ## Reconciliation and failure handling
 
-The integration tracks one successful day watermark per stream. Each sync re-reads the most recent overlap window, including the watermark day, so corrected or newly arrived values replace API-sourced values with the same deduplication identity. `HEALTH_LOOKBACK_DAYS` controls this window and is clamped to 1–28 days; the default is 3. Late data older than that configured window is not automatically reconciled.
+Each stream records its last successful day (the watermark). Sync rechecks that day and the rest of the overlap window. A correction or late reading replaces the API value with the same deduplication key. Set `HEALTH_LOOKBACK_DAYS` to change the window. The default is 3 days and the app limits it to 1 to 28 days. Sync does not automatically revisit older data.
 
-Activities are paged by `start` and `limit`. Pending downloads are retried on later syncs, up to 100 per job. A 401 causes one token refresh and retry. Data GETs returning HTTP 429 or 5xx receive at most four attempts; the client honors `Retry-After` or Garmin's `retryInSeconds`, otherwise it uses exponential backoff. A requested wait over 120 seconds is returned as a failure instead of blocking a sync. The token-exchange POST does not retry HTTP status failures. Garmin's public materials reviewed here do not specify a rate quota or a guaranteed retry interval.
+The client pages through activities with `start` and `limit`. Later syncs retry up to 100 pending downloads per job.
 
-The official FAQ states that access tokens last up to 24 hours, or until the API key expires, and that refresh tokens are not supported. The client caches tokens for slightly under 24 hours and obtains another from the Personal API token endpoint when needed. The local token cache is optional; a key supplied through `GARMIN_API_KEY` remains usable when the host keychain is unavailable.
+- On HTTP 401, the client refreshes the token once and retries.
+- For data GET requests that return HTTP 429 or 5xx, the client makes at most four attempts. It follows `Retry-After` or Garmin’s `retryInSeconds`. Without either value, it uses exponential backoff. If Garmin asks it to wait more than 120 seconds, it reports a failure.
+- The token exchange POST does not retry HTTP status failures.
+
+The public Garmin materials reviewed here specify neither a rate quota nor a guaranteed retry interval.
+
+The official FAQ states that access tokens last up to 24 hours, or until the API key expires, and that refresh tokens are not supported. The client caches tokens for slightly under 24 hours and obtains another from the Personal API token endpoint when needed. The local token cache is optional. A key supplied through `GARMIN_API_KEY` remains usable when the host keychain is unavailable.
 
 ## Shape and time limits
 
-Raw API payloads are stored before parsing. Fields not modeled by this adapter remain recoverable from the immutable raw archive; an unsupported row or invalid value is recorded as an import issue and makes the job partial. Garmin schemas permit fields to be absent or null, and actual availability depends on what the account and device have recorded. The fixture suite exercises representative sleep, HR, weight and activity responses, but it does not prove every optional field returned for every device.
+The importer saves each raw response before parsing it. You can recover unmapped fields from the immutable archive. An unsupported row or invalid value creates an import issue and marks the job partial.
 
-`*GMT` strings with no offset are interpreted as UTC. Numeric sample timestamps are parsed as epoch seconds or milliseconds based on magnitude. Date-only daily observations use `HEALTH_TIMEZONE` (default `Asia/Kolkata`), not a timezone inferred from the Garmin account. Date-only values and Garmin `*Local` timestamps therefore require care when comparing across timezone changes; raw values are retained alongside normalized timestamps. The adapter currently interprets Garmin `weight`, `boneMass` and `muscleMass` as grams and converts them to kg; the Swagger schema names these fields but does not state their units. `bodyFat` and `bodyWater` are interpreted as percentages, another unit convention that should be checked against representative account responses.
+Garmin can omit fields or return null values. Coverage depends on the account and device. Fixtures cover sample sleep, HR, weight and activity responses. They cannot establish which optional fields every device returns.
 
-The sync currently requests one calendar day at a time for all configured streams. Although some Garmin endpoints accept date ranges, range-size limits and historical retention vary by endpoint and are not consistently stated in the official materials. The integration does not infer a long-term retention guarantee from successful recent requests.
+- The adapter reads `*GMT` strings without offsets as UTC. For numeric timestamps, it uses magnitude to distinguish epoch seconds from milliseconds.
+- For daily observations with only a date, the adapter uses `HEALTH_TIMEZONE` (default `Asia/Kolkata`). It does not infer the Garmin account timezone. Check date-only values and `*Local` timestamps carefully across timezone changes. The app keeps raw and normalized timestamps together.
+- The adapter assumes `weight`, `boneMass` and `muscleMass` are in grams and converts them to kg. Swagger names the fields without specifying units. The adapter treats `bodyFat` and `bodyWater` as percentages. Check these assumptions against representative account responses.
+
+Sync requests one calendar day at a time for every configured stream. Some endpoints accept ranges. Limits on range size and historical retention vary, and Garmin does not consistently document them. A successful recent request tells you little about how far back you can go.
 
 ## Official references
 
 - [Garmin Personal API Swagger](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/)
-- [Garmin Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq) — key/token authentication, token lifetime, and intended personal use
-- [Official Garmin Personal API client](https://github.com/garmin/connect-personal-api-python) — endpoint wrappers and request parameter names
+- [Garmin Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq) covering key/token authentication, token lifetime, and intended personal use
+- [Official Garmin Personal API client](https://github.com/garmin/connect-personal-api-python) covering endpoint wrappers and request parameter names

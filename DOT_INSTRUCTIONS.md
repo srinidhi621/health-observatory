@@ -1,6 +1,10 @@
-# Workout notes from Dot or Grok
+# Log workouts with Dot, ChatGPT or Grok
 
-The current workflow runs on the Mac. Paste a note from either assistant into the local dashboard, choose the workout day and note source, and save it. A note can wait for the Garmin sync. During review the app shows possible warmup and cooldown recordings in time order, including sessions that start on the treadmill and finish on the elliptical. Select the actual pair after checking its times. The app keeps the original text with the reviewed session.
+You can save a workout on your Mac before Garmin syncs. A chat can format your note even if it cannot reach the journal. To query your records or save a note directly from chat, [test the connection](#safe-pilot-sequence) first.
+
+1. Paste the note into the local dashboard. Choose the workout date and source, then save it.
+2. Open **Pending review** after Garmin syncs. Check the recording times. The journal lists machines in time order, so a treadmill warmup can come before an elliptical cooldown.
+3. Select the matching pair and confirm. The journal keeps your original text with the session. Leave the note pending if either recording is missing or you are unsure.
 
 ## Note template for either assistant
 
@@ -10,7 +14,7 @@ Copy the following instruction into your workout conversation.
 Turn my workout report into a plain-text log for my local journal. Keep my exercise order. Use one line per movement. For repeated identical sets, use “name 3x8 at 20 kg total” with my actual numbers. Use “per dumbbell” or “machine” only if I give that convention. For a timed exercise, use “name 25 seconds” or “name 4 min”. If I only give the movement, write “Exercise: name”. Preserve uncertainties in separate lines for me to review. Never fill in missing reps, weights, sets, or times. I select the workout date separately. Garmin supplies the warmup and cooldown recordings.
 ```
 
-A synthetic example with four movements follows.
+Here is a sample note for four movements.
 
 ```text
 Cable row 2x8 at 12 kg machine
@@ -21,26 +25,81 @@ Exercise: Hip hinge
 
 This creates two cable-row sets, two press sets, one timed hold, and a named hip hinge with no sets. Report varying loads on separate lines. A load such as `8 kg` without a convention stays unspecified. Free-form lines that the parser cannot interpret appear as questions in the preview. Edit the pending note if a movement was missed. Confirming attaches the recognized entries and retains any outstanding questions with the original note.
 
-The local CLI provides the same flow through `write save_workout_note`, `read get_workout_candidates`, and `write confirm_workout_note`. A CLI write accepts `--payload -` for a JSON object on standard input and requires a unique `--key`. The initial note takes `day` (local YYYY-MM-DD), `source` (`dot`, `grok`, or `manual`), and `text`. Review the candidates for that day, then confirm using `note_id`, `expected_revision`, `warmup_id`, and `cooldown_id`. When a recording is missing or the pair is uncertain, the note can stay pending. Each session’s work window runs from the end of the warmup to the start of the cooldown. Specific exercise intervals require their own evidence.
+### Save and review a note from the command line
+
+Pass a JSON object on standard input with `--payload -`. Give each new write a unique `--key`. Reuse that key only when retrying the same request.
+
+1. Run `write save_workout_note` with `day` (local YYYY-MM-DD), `source` (`dot`, `grok` or `manual`) and `text`. Use `manual` for a ChatGPT note you enter yourself.
+2. Run `read get_workout_candidates` for that day. Check the note and the recording times.
+3. Run `write confirm_workout_note` with `note_id`, `expected_revision`, `warmup_id` and `cooldown_id` only after you have checked the pair. The work period runs from the end of the warmup to the start of the cooldown. You need separate evidence to time individual exercises.
 
 ## Optional Dot plugin support
 
-OpenAI’s current Dot FAQ says a Dot can use plugins already connected in ChatGPT, ChatGPT Work, or Codex, and that plugin permissions are shared. ChatGPT also documents custom MCP servers and Secure MCP Tunnel. The current Dot instructions do not explicitly name custom MCP servers or Secure MCP Tunnel as a supported Dot setup path. Treat the connection as **unverified for Dot** until the app is visible in Dot’s Plugins list and a synthetic read-only request succeeds. Do not infer Dot support from Codex’s local `codex-mcp.toml` configuration.
+Dot shares plugin permissions with ChatGPT and can use supported plugins connected in ChatGPT, ChatGPT Work or Codex. Check **Customize → Plugins** in Dot. A working local `codex-mcp.toml` file tells you nothing about Dot access. Verify this particular plugin with a read from a sample database.
 
-Dot’s optional access to your local computer starts turned off and is a separate permission granted through the ChatGPT desktop app. Do not enable it just to make this MCP server work; it is not a documented substitute for a plugin connection. See [Getting started with your Dot](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot) for the current computer-access controls.
+The ChatGPT desktop app controls computer access separately. Computer access is off by default. Leave it off for this test. See [Getting started with your Dot](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot) for the current computer-access controls.
 
-The local Codex example starts this server over stdio and is intended for a local Codex host. ChatGPT web cannot read that file. For a remote Dot/ChatGPT plugin, a future operator would need a private MCP tunnel or private host path, then configure the resulting MCP endpoint as a ChatGPT custom plugin. Keep the MCP server private; do not publish an unauthenticated health-data endpoint. See [Security](SECURITY.md) and [Operations](docs/OPERATIONS.md).
+Local Codex starts the Model Context Protocol (MCP) server over standard input and output (stdio). ChatGPT web cannot read the local configuration. It needs a custom plugin and a private route to the server. Never expose an unauthenticated health endpoint. See [Security](SECURITY.md) and [Operations](docs/OPERATIONS.md).
 
 ## Safe pilot sequence
 
-1. **Set up the Dot’s instructions.** In Dot’s behavior/custom instructions, paste the rules below. Do not schedule a recurring health review or turn on proactive research for the health plugin during the pilot.
-2. **Use synthetic records first.** Create the isolated demo directory and connect only to its data. Confirm that responses carry `synthetic: true`.
-3. **Connect the plugin in ChatGPT, if available.** Add the MCP server using a private Secure MCP Tunnel or a private host behind Cloudflare Access. Use a dedicated reader token for discovery and the first pilot. Do not put tokens in prompts or Dot instructions. A custom MCP connection and tunnel require their own account/workspace permissions.
-4. **Verify tool visibility and authorization.** Confirm that the custom plugin appears under Dot’s Customize → Plugins. Ask for `get_data_availability` and `get_sync_status` on the synthetic store. Confirm that the response is synthetic and that a write attempt is rejected with a reader credential. If these checks fail, stop the integration and use the local dashboard/CLI.
-5. **Only then consider a live read-only connection.** Review the connected plugin’s permissions and the current ChatGPT Dot privacy settings. Share the smallest date window/metric needed for each request. Leave write tools disabled or use read-only authorization until the user explicitly asks to record a workout.
-6. **Enable a write path only for a deliberate task.** If the server exposes write tools, request a draft first, inspect the proposed operation and payload, then explicitly authorize the write. Use idempotency keys and expected revisions. Do not grant advance approval for ongoing writes or background monitoring.
+Start with a new sample directory. Run these commands from the project folder after [local setup](docs/SETUP.md). Stop if the directory already exists. Choose a new name throughout this test.
 
-OpenAI notes that Dot context can retain information from conversations and plugins, that disconnecting a plugin stops new access but does not erase context already obtained, and that personal-plan model-improvement behavior depends on the account’s Data Controls setting. Use the [Dot privacy and safety FAQ](https://help.openai.com/en/articles/20001529-dots-privacy-security-and-safety-faqs) to review current controls. Do not send credentials, another person’s health data, or a full Garmin export to Dot.
+```sh
+uv run observatory demo .runtime/chat-demo
+uv run observatory --data-dir .runtime/chat-demo read get_data_availability
+uv run observatory --data-dir .runtime/chat-demo read get_sync_status
+```
+
+Both reads must return `synthetic: true`. This checks the local database. Repeat the reads from each chat you want to use.
+
+### Check saving and reading locally
+
+Use the same sample folder. This test writes one pending note and reads it back. It does not test ChatGPT permissions. Use a different date and key for the chat test below.
+
+```sh
+uv run observatory --data-dir .runtime/chat-demo write save_workout_note \
+  --key local-demo-row-001 --payload '{"day":"2026-01-02","source":"manual","text":"Cable row 2x8"}'
+uv run observatory --data-dir .runtime/chat-demo read get_workout_candidates \
+  --payload '{"day":"2026-01-02"}'
+```
+
+Find the returned ID and revision in the list of notes. The status should be `pending`. If you repeat these commands, the ID and revision should stay the same.
+
+### Connect ChatGPT if your account allows it
+
+1. Copy the instructions below into Dot. Leave scheduled reviews and proactive research off.
+2. Follow the [Secure MCP Tunnel guide](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) to create a private tunnel and install `tunnel-client` on the Mac. You need permission to create or use a tunnel and to add a custom MCP server. Keep credentials out of prompts, instructions and shell history.
+3. From the project folder, set `TUNNEL_ID` to your tunnel ID and load `CONTROL_PLANE_API_KEY` securely as described in the tunnel guide. Use a fresh profile name. The example assumes the project path contains no spaces. Keep `--write` off.
+
+   ```sh
+   tunnel-client init --sample sample_mcp_stdio_local \
+     --profile local-stdio --tunnel-id "$TUNNEL_ID" \
+     --mcp-command "$PWD/.venv/bin/python -m health_observatory --data-dir $PWD/.runtime/chat-demo mcp"
+   ```
+
+4. Run `tunnel-client doctor --profile local-stdio --explain` and `tunnel-client run --profile local-stdio` if you named the profile `local-stdio`. Keep the Mac awake and the client running. In ChatGPT web, open **Plugins → + → Add custom MCP server**. Choose **Tunnel**, select the same tunnel, configure authentication and review the permissions before creating the plugin.
+5. If you use HTTP instead, keep the server private behind a tunnel or Cloudflare Access. Use a dedicated reader token for discovery and the first test. Check that the client can supply the required bearer token as well as any gateway credentials. A tunnel alone does not grant access. If you cannot meet these requirements, use the local dashboard or CLI.
+
+### Test reads and writes separately
+
+In ChatGPT, select the plugin and send this request. Repeat it in Dot only if the plugin appears under **Customize → Plugins**.
+
+> Call `get_data_availability` and `get_sync_status` with empty payloads. Show the synthetic flag, coverage dates and latest job status from the results. If you cannot call the tools, say so. Do not answer from memory.
+
+Compare both results with the terminal output. Stop if either call fails or lacks `synthetic: true`. Tool names can appear even when the server rejects writes.
+
+On the sample database only, ask the reader to try the following write. Expect an authorization error. Check that no note appeared. If the client blocks the call before it reaches the server, you have not tested server authorization.
+
+> Show me the payload first. Once I approve, call `save_workout_note` with `{"day":"2026-01-01","source":"manual","text":"Cable row 2x8"}` and idempotency key `chat-demo-row-001`. Then call `get_workout_candidates` with `{"day":"2026-01-01"}`. Report the note ID, revision and status if present. Do not confirm a session.
+
+To test an approved write, start a separate sample profile with `mcp --write` or use the HTTP writer role. Check the synthetic flag again, then repeat the request. Verify that the same ID and revision appear under a single pending note. Retry the identical request with the same key to check for duplicates. Stop the writer after the test.
+
+### Switch to personal records
+
+Review the plugin permissions and Dot privacy settings first. Create a separate read-only profile pointing to the absolute path of your personal data folder. Keep the demo profile separate. Check `get_sync_status` for `synthetic: false` and verify the latest successful sync against the Mac. Request only the dates and metrics you need. Enable writes only for a specific task after you review the draft and payload. The writer can run other operations too. If you only need to save a note, you can keep the connection read-only and use the dashboard. Never approve ongoing writes or background monitoring.
+
+Dot can retain information from conversations and plugins after you disconnect them. Disconnecting stops new access. On personal plans, check your Data Controls for model improvement. Use the [Dot privacy and safety FAQ](https://help.openai.com/en/articles/20001529-dots-privacy-security-and-safety-faqs) to review current controls. Do not send credentials, another person’s health data, or a full Garmin export to Dot.
 
 ## Copy into Dot custom instructions
 
@@ -72,7 +131,7 @@ For corrections, use `correct_exercise_record` with the set ID and its current `
 
 ## vívoactive 6 timing workflow
 
-Garmin’s [vívoactive 6 Owner’s Manual](https://www8.garmin.com/manuals/webhelp/GUID-8C2C402F-55AC-431F-9CF2-1442B89CE149/EN-US/GUID-49D892BF-429E-454D-B0C6-D4AE07E9D4A0.html) describes this Strength flow: select Activities → Gym → Strength, start the activity timer with the upper button, perform a set, then use the lower button to finish the set. The watch displays the rep count and rest timer; the lower button can start the next set. Reps can be edited, and a workout can be saved to Garmin Connect. Garmin notes that rep detection may miss some movements.
+Garmin’s [vívoactive 6 Owner’s Manual](https://www8.garmin.com/manuals/webhelp/GUID-8C2C402F-55AC-431F-9CF2-1442B89CE149/EN-US/GUID-49D892BF-429E-454D-B0C6-D4AE07E9D4A0.html) explains how to record sets. Open **Activities → Gym → Strength** and press the upper button to start the timer. After each set, press the lower button. Check the rep count and rest timer. Correct any missed reps, then press the lower button to start the next set. Save the workout to Garmin Connect.
 
 After the watch syncs to Garmin Connect and Health Observatory imports the original FIT file:
 
@@ -97,8 +156,8 @@ A synthetic draft looks like this:
 ```
 
 Use ordered sets only when their count is known. Keep ranges, averages and
-other group details in exercise notes. Use assisted for counterweights.
-Only use reported_load when set count is unknown. Leave timing to separate
+other group details in exercise notes. Use `assisted` for counterweights.
+Use `reported_load` when set count is unknown. Leave timing to separate
 review. Preserve the original text and send a replacement draft with note ID
 and expected revision for corrections. Changing text in the dashboard reparses
 it with the simple parser. Pending notes do not contribute to strength trends.
