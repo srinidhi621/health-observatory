@@ -14,7 +14,7 @@ export default {
   async fetch(request,env){
     try {
       const url=new URL(request.url), path=url.pathname, method=request.method
-      if(url.origin!=='https://health.srinidhi.dev') return respond('Unknown host',403)
+      if(url.origin!==CONFIG.origin) return respond('Unknown host',403)
       if(path==='/' && method==='GET') return respond(PAGE,200,'text/html')
       if(!path.startsWith('/api/')) return respond('Missing',404)
       const token=request.headers.get('Authorization')||''

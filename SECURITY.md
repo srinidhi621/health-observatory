@@ -38,9 +38,9 @@ Local stdio MCP exposes read tools by default; local writes require the explicit
 
 ChatGPT web does not read local Codex MCP configuration. The supported route for a private service is to connect through a properly authorized custom MCP plugin and, if available to the account/workspace, OpenAI Secure MCP Tunnel. Verify the specific Dot workflow as described in [DOT_INSTRUCTIONS.md](DOT_INSTRUCTIONS.md); the general custom MCP docs do not explicitly confirm that this project's private tunnel works inside Dot.
 
-## Remote hosting is future work
+## Hosting a full backend
 
-The repository does not deploy to a remote host. If a future task adds one, treat it as a separate security design and review:
+The optional phone relay below serves encrypted snapshots. Hosting the database or MCP server remotely requires a separate security review.
 
 1. Use a dedicated single-user host with encrypted storage at rest and app-level encrypted backups. Restrict SSH, require MFA for administrative access, and keep host credentials outside the app.
 2. Keep the MCP and dashboard listeners bound to loopback/private interfaces. Use a private network or a private origin reachable only through a connector; do not port-forward the database or raw directory.

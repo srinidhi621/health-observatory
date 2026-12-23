@@ -43,22 +43,13 @@ The historical export is an asynchronous manual process; this project does not r
 
 Garmin also lets users export individual activities and CSV summaries, but this project’s adapter supports FIT/JSON/CSV inputs and does not guarantee that every Garmin export subtype is modeled. See [Garmin API notes](GARMIN_API.md) for current online sync coverage.
 
-### Garmin backfill status
+### Verify the backfill
 
-Updated 11 December 2026. The detailed source inventory, coverage dates, and sync counts are in the ignored local file `personal-data/exports/INVENTORY.md`.
-
-- [x] Verified the credential with an authenticated read. Confirmed the first data-bearing API sync in SQLite, including committed observations and per-stream watermarks. Its remaining issues are unsupported messages in downloaded FIT files.
-- [x] Extracted the full account export and its nested archives. Verified every extracted member against its ZIP size and checksum, decoded every FIT file, and matched every activity summary to a FIT session by start time.
-
-### Delivery plan
-
-- [x] Imported the historical archive in isolation. Checked daily metrics, scored sleep, activity identities, FIT monitoring timestamps, and timed strength sets against the source inventory. Unknown formats remain archived and appear in quality reporting.
-- [x] Verified the overlap with the API. Importing the ZIP a second time added zero observations. Two offline incremental runs using the saved API responses preserved measurements and activity links. Both sources remain traceable.
-- [x] Backed up the live store, imported the original ZIP, and published the historical dashboard. Checked full-period coverage, stored activity and set counts, and the machine-pair selector against the inventory.
-- [x] Verified encrypted backup and restore on a full-size staging copy. Checked the operational tables, raw file hashes, and counts from the restored snapshot.
-- [x] Implemented the local note workflow. Verified pending notes, revisions, both machine orders, missing and ambiguous markers, and confirmation using synthetic exercises. Checked that the proposed historical pairs match the source recordings.
-- [ ] Review an actual post-workout Dot or Grok note against its Garmin activities. Check exercise order and any explicitly reported loads, then confirm the session. Review individual set times when the watch provides evidence.
-- [ ] Fetch the next new activity from Garmin on the Mac after watch synchronization. Verify the new activity, watermarks, and pending downloads. Decide on polling cadence after observing this workflow.
+Compare daily coverage, activity start times and timed sets with your own
+archive. Repeating the same import should add zero observations. Check
+`quality` for unsupported records, then verify an encrypted backup by
+restoring to a separate private directory. After the watch syncs, inspect
+`status` for updated stream dates and pending activity downloads.
 
 ## Live reads and exports
 
@@ -125,7 +116,7 @@ Inbox is disabled by default. It is a cloud transfer of event data, not a local-
 
 The poller expects a separate private personal repository named exactly `<owner>/health-observatory-inbox`. Set `HEALTH_GH` to an executable wrapper that selects the operator's personal GitHub CLI authentication; the poller invokes it with `api` arguments and verifies that `gh api user` matches the configured owner. Set `HEALTH_INBOX_OWNER` to the personal account owner and `HEALTH_INBOX_ACTOR_ID` to the numeric GitHub user ID of the only permitted sender. Set `HEALTH_INBOX_ENABLED=1` only after making that choice. The poller checks the repository is private, owned by that account, and that the issue author ID matches exactly.
 
-For example, an operator can place a wrapper at `$HOME/code-workspace/my_projects/.codex/bin/gh-personal` that sets `GH_CONFIG_DIR` to a personal GitHub CLI profile and then `exec`s the installed `gh` binary. Use the full wrapper path in `HEALTH_GH`, and make the wrapper executable and private. Do not copy an access token into this repository or into a script; `gh` should read the token from its own protected auth store.
+For example, an operator can place a wrapper at `$HOME/.local/bin/gh-personal` that sets `GH_CONFIG_DIR` to a personal GitHub CLI profile and then `exec`s the installed `gh` binary. Use the full wrapper path in `HEALTH_GH`, and make the wrapper executable and private. Do not copy an access token into this repository or into a script; `gh` should read the token from its own protected auth store.
 
 Create one GitHub Issue per event. The issue title must be exactly `Observatory event v1`; the issue body is one JSON object with this envelope:
 
@@ -153,7 +144,7 @@ To enable scheduled polling, install `inbox` only after setting and reviewing th
 HEALTH_INBOX_ENABLED=1 \
 HEALTH_INBOX_OWNER=your-personal-owner \
 HEALTH_INBOX_ACTOR_ID=12345678 \
-HEALTH_GH="$HOME/code-workspace/my_projects/.codex/bin/gh-personal" \
+HEALTH_GH="$HOME/.local/bin/gh-personal" \
 uv run python -m health_observatory --data-dir "$OBS_DATA" scheduler install inbox
 ```
 

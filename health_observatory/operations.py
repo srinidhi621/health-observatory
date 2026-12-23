@@ -162,14 +162,14 @@ def launchd(store, action, services):
     for name in services:
         if name not in entries:
             raise ValueError("Unknown service")
-        label = "dev.srinidhi.health-observatory." + name
+        label = "local.health-observatory." + name
         path = target / (label + ".plist")
         if action == "remove":
             subprocess.run(["launchctl", "bootout", domain + "/" + label], capture_output=True, check=False)
             path.unlink(missing_ok=True)
             continue
         args, period = entries[name]
-        if name=="portal" and not (store.root/"state/portal-publisher").is_file():
+        if name == "portal" and not (store.root / "state/portal-publisher").is_file():
             raise ValueError("Provision the approved portal before scheduling")
         if name == "inbox" and os.getenv("HEALTH_INBOX_ENABLED") != "1":
             raise ValueError("Explicit inbox consent required")
@@ -183,8 +183,8 @@ def launchd(store, action, services):
             "HEALTH_DATA_DIR": str(store.root),
             "HEALTH_TIMEZONE": os.getenv("HEALTH_TIMEZONE", "Asia/Kolkata"),
         }
-        if name=="portal":
-            env["PATH"]=os.environ["PATH"]
+        if name == "portal":
+            env["PATH"] = os.environ["PATH"]
         for k in (
             "HEALTH_INBOX_ENABLED",
             "HEALTH_GH",

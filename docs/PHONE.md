@@ -38,9 +38,30 @@ the encrypted data. Never give a chat the pairing code.
 
 ## Production checklist
 
-Keep the Worker in synthetic mode until design approval. Use the published
-hostname health.srinidhi.dev only. No public site routes need modifying.
-The following steps are for the deployment operator after approval.
+The public demo has no backend. The optional private deployment requires a
+Cloudflare Worker with a dedicated HTTPS hostname, a KV namespace and a
+separate **private** GitHub repository for encrypted history. Start with an
+isolated demo store, its own keys and a separate KV namespace. Do not share a
+deployment with other users.
+
+Run setup locally before creating `personal-data/state/portal-config.json`.
+For a demo store, put the file in its own `state/` folder instead. Replace the
+sample values with your Worker origin (no path), personal repository, numeric
+GitHub account ID from `gh api user --jq .id`, and CLI configuration directory.
+
+```json
+{
+  "origin": "https://fitness.example.org",
+  "repository": "your-login/private-snapshots",
+  "owner_id": 123456,
+  "gh_config": "~/.config/gh"
+}
+```
+
+Restrict this file to the owner (`chmod 600`). The same origin must be used to
+build the Worker and run the relay. The CLI account and repository owner must
+match the configured ID. For a dry run, substitute the demo directory for
+`personal-data` below and pass `--data-dir .runtime/demo` before `relay`.
 
 1. Build with `.venv/bin/python -m portal.build --data-dir personal-data`.
    This provisions distinct local phone and publisher secrets only if absent.
@@ -49,7 +70,7 @@ The following steps are for the deployment operator after approval.
    which contains SHA-256 token fingerprints and no dataset or private keys.
    Never deploy the local progress export. Switching modes requires rebuilding
    the module with the correct data root.
-2. Use the personal gh profile at ~/.config/gh-personal. Run
+2. Authenticate the configured personal GitHub CLI profile. Run
    `.venv/bin/python -m health_observatory relay` once from the Mac.
    Verify the phone opens with the owner-only code at
    personal-data/state/portal-pairing.txt, stored in a password manager.

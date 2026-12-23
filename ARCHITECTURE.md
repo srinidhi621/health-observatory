@@ -60,3 +60,19 @@ The vívoactive 6 manual says the watch records a Strength activity, counts or a
 The application is designed for one user and a local filesystem. It is not a multi-user service, clinical record, or medical decision engine. Garmin API coverage and response schemas can change; sync can be partial, and personal API access can be unavailable. Historical archive formats can vary. Analytics are descriptive, correlation is not causal inference, and sparse time series can understate missingness. Non-Garmin sources, automatic device-to-record mapping, and remote deployment are not implemented as general adapters.
 
 ChatGPT custom MCP servers and Secure MCP Tunnel are documented platform capabilities; this repository does not configure a hosted MCP server, Cloudflare Access, or a Secure MCP Tunnel. ChatGPT Dot documentation describes shared plugins but does not explicitly establish this custom server/tunnel as a supported Dot workflow. See [Dot instructions](DOT_INSTRUCTIONS.md) before connecting it.
+
+## Dashboard delivery
+
+The progress exporter reads the current revisions in a single SQLite read
+transaction. It selects daily metrics, activity summaries, exercise sets and
+goals. The local renderer embeds this snapshot in a standalone HTML page.
+The optional phone relay encrypts a compressed snapshot on the Mac and
+publishes the ciphertext to a Worker with KV storage. A separate private
+GitHub repository can hold the first encrypted snapshot of each day. The
+browser decrypts the response locally. The reverse path accepts encrypted
+workout drafts with an event UUID, validates them locally and leaves them for
+review. See [the phone guide](docs/PHONE.md) for configuration.
+
+The public demo is built independently by `portal.preview` in a fresh
+temporary directory. It contains only synthetic observations and has no
+relay, API credentials or account connection.

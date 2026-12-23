@@ -18,14 +18,26 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from pydantic import Field
 
 from .models import Model, NoteDraft, Text, Time
 from .progress import export, snapshot
 from .store import Store, atomic, packed, tz
 from .workouts import perform
 
-URL = "https://health.srinidhi.dev"
-REPO = "srinidhi621/health-observatory-data"
+
+class Destination(Model):
+    origin: str = Field(pattern=r"^https://[a-z0-9][a-z0-9.-]*[.][a-z]{2,63}$")
+    repository: str = Field(pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+    owner_id: int = Field(gt=0, strict=True)
+    gh_config: str = "~/.config/gh"
+
+
+def destination(store):
+    path = store.root / "state" / "portal-config.json"
+    if not path.is_file():
+        raise ValueError("Configure this store's phone relay using docs/PHONE.md")
+    return Destination.model_validate_json(path.read_text())
 
 
 class Note(Model):
@@ -103,11 +115,11 @@ def receive(store, key, body, event):
 
 
 def mirror(store, body):
+    config = destination(store)
+
     # Use the personal GitHub CLI profile. No GitHub credential leaves this computer.
     def api(path, payload=None):
-        env = dict(
-            os.environ, GH_CONFIG_DIR=os.path.expanduser("~/.config/gh-personal"), GH_HOST="github.com"
-        )
+        env = dict(os.environ, GH_CONFIG_DIR=os.path.expanduser(config.gh_config), GH_HOST="github.com")
         for k in ("GH_TOKEN", "GITHUB_TOKEN"):
             env.pop(k, None)
         cmd = [shutil.which("gh") or "gh", "api", path]
@@ -124,13 +136,13 @@ def mirror(store, body):
         )
         return json.loads(result.stdout)
 
-    base = "repos/" + REPO
+    base = "repos/" + config.repository
     info = api(base)
     if (
         not info["private"]
-        or info["full_name"] != REPO
-        or info["owner"]["id"] != 1478167
-        or api("user")["id"] != 1478167
+        or info["full_name"] != config.repository
+        or info["owner"]["id"] != config.owner_id
+        or api("user")["id"] != config.owner_id
     ):
         raise ValueError("Wrong GitHub destination")
     name = "demo.enc" if store.synthetic else "progress.enc"
@@ -149,7 +161,10 @@ def cycle(store, github=True):
         key = bytes.fromhex(state(store, "pairing.txt").read_text())
         token = state(store, "publisher").read_text()
         with httpx.Client(
-            base_url=URL, headers={"Authorization": "Bearer " + token}, timeout=25, follow_redirects=False
+            base_url=destination(store).origin,
+            headers={"Authorization": "Bearer " + token},
+            timeout=25,
+            follow_redirects=False,
         ) as client:
             status = client.get("/api/inbox").raise_for_status().json()
             if status["synthetic"] is not store.synthetic:
@@ -185,12 +200,14 @@ def cycle(store, github=True):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["provision", "cycle", "check"])
+    parser.add_argument("action", choices=["provision", "cycle", "check", "origin"])
     parser.add_argument("--data-dir")
     args = parser.parse_args()
     store = Store(args.data_dir)
     try:
-        if args.action == "provision":
+        if args.action == "origin":
+            print(destination(store).origin)
+        elif args.action == "provision":
             print(packed(provision(store)))
         elif args.action == "check":
             bundle(store, bytes.fromhex(state(store, "pairing.txt").read_text()))

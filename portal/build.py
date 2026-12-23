@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from health_observatory.relay import provision
+from health_observatory.relay import destination, provision
 from health_observatory.store import Store
 
 
@@ -30,4 +30,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", required=True)
     args = parser.parse_args()
-    print(compile_page(provision(Store(args.data_dir))))
+    store = Store(args.data_dir)
+    origin = destination(store).origin
+    print(compile_page({**provision(store), "origin": origin}))

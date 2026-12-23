@@ -2,6 +2,8 @@
 name = "health-observatory"
 version = "0.1.0"
 requires-python = ">=3.11,<3.14"
+license = "MIT"
+readme = "README.md"
 description = "Local-first Garmin and strength training analytics"
 dependencies = [
   "pyarrow>=20,<26",
@@ -18,7 +20,7 @@ dev = ["pytest>=8,<10", "ruff>=0.12,<1"]
 [project.scripts]
 observatory = "health_observatory.cli:main"
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["health_observatory*"]

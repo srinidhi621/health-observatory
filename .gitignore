@@ -42,3 +42,11 @@ htmlcov/
 !scripts/Connect.command
 /personal-data/
 /.runtime/
+
+!LICENSE
+!docs/images/desktop.jpg
+!docs/images/training.jpg
+# Ignore configuration and generated exports even when developers use other roots.
+portal-config.json
+**/state/portal-*
+**/exports/

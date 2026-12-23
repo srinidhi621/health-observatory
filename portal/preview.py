@@ -1,6 +1,7 @@
 """Produce a safe, self-contained design review from the isolated synthetic store."""
 
 import math
+import tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -10,12 +11,14 @@ from health_observatory.store import PROJECT_ROOT, Store
 
 
 def preview():
-    root = PROJECT_ROOT / ".runtime" / "design-demo"
-    create_demo(root)
-    store = Store(root)
-    if not store.synthetic:
-        raise ValueError("Synthetic data required")
-    data = snapshot(store)
+    # Always start fresh so a previously edited demo cannot leak into a release.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "demo"
+        create_demo(root)
+        store = Store(root)
+        if not store.synthetic:
+            raise ValueError("Synthetic data required")
+        data = snapshot(store)
     end = date.fromisoformat(max(data["days"]))
     for i, d in enumerate(data["days"].values()):
         d["sleep_score"] = round(78 + 8 * math.cos(i * 1.9) + 5 * math.sin(i / 3))
@@ -61,7 +64,9 @@ def preview():
     get('entry').onsubmit=e=>{e.preventDefault();get('receipt').textContent='Preview only · '+get('dateInput').value+' · '+get('noteInput').value};
     </script>"""
     out = PROJECT_ROOT / "Health-Observatory-Preview.html"
-    out.write_text(render(data).replace("</body>", dialog + js + "</body>"))
+    page = render(data).replace("</body>", dialog + js + "</body>")
+    policy = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+    out.write_text(page.replace("<head>", f'<head><meta http-equiv="Content-Security-Policy" content="{policy}">'))
     print(out)
 
 
