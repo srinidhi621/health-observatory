@@ -1,6 +1,6 @@
 # Health Observatory
 
-A local-first training journal that brings Garmin data and workout notes together. Track strength, sleep and recovery in a browser, or ask an MCP client to compare sessions.
+Health Observatory puts your Garmin readings and workout notes on one timeline. You can see how your lifts change from week to week and check how you slept between sessions. By default, your records stay on your computer.
 
 **[Try the interactive demo](https://srinidhi621.github.io/health-observatory/)** · [Set up locally](docs/SETUP.md) · [Architecture](ARCHITECTURE.md) · [Privacy](SECURITY.md)
 
@@ -8,70 +8,77 @@ A local-first training journal that brings Garmin data and workout notes togethe
 
 ## Why I built it
 
-My watch knows when I got on the elliptical and when I finished on the treadmill. My notes tell me what happened in between. I wanted to see both on the same timeline, and to know which parts of that timeline I could trust.
+My watch records my warmup on the elliptical and my cooldown on the treadmill. I write down what I lift in between. I wanted to see the whole workout without losing track of what the watch recorded and what I reported.
 
-For example, a note might say `Cable row 3x8 at 25 kg machine`. The journal can record three sets of eight. If the watch captured only the warmup and cooldown, it can suggest a workout window. The start time of each set stays unknown until there is evidence for it.
+If I write `Cable row 3x8 at 25 kg machine`, the journal records three sets of eight at 25 kg. It uses the warmup and cooldown to suggest when I trained. I can confirm that window without guessing when each set started. The journal leaves unknown set times blank.
 
 <img align="right" width="230" alt="Mobile exercise history showing nine synthetic barbell row entries" src="docs/images/training.jpg">
 
 ## Explore the demo
 
-The demo runs entirely in your browser using generated data. It needs no account, watch or API key. The sample entry form saves nothing.
+The [interactive demo](https://srinidhi621.github.io/health-observatory/) runs in your browser with sample data. You can try it without an account, a watch or an API key. The form saves nothing.
 
-- **Overview** shows the latest day alongside the previous week. Tap a reading to see the individual values and gaps.
-- **Training** tracks each exercise across sessions. Switch from barbell rows to assisted chin-ups to see why lower assistance and higher resistance need different charts.
-- **Recovery** compares sleep, resting heart rate, HRV and stress over 7, 14 or 28 days.
-- **Journal** shows reported sets beside Garmin activities. Open a workout to inspect the movements and loads.
+- **Overview** shows the latest day alongside the previous week. Select a reading to see the values and any gaps.
+- **Training** lets you compare an exercise across workouts. Try barbell rows and assisted chin-ups. With rows, you lift more as the weight goes up. With chin-ups, you lift more of your own weight as the assistance goes down.
+- **Recovery** shows sleep, resting heart rate, heart rate variability (HRV) and stress over 7, 14 or 28 days.
+- **Journal** shows your notes alongside Garmin activities. Open a workout to see the exercises, sets and weights.
 
-## Run it locally
+<br clear="right">
 
-Use macOS or Linux, Python 3.11–3.13 and [uv](https://docs.astral.sh/uv/). The project pins uv 0.12.16.
+## Run it on your computer
+
+You need macOS or Linux, Python 3.11 to 3.13 and [uv](https://docs.astral.sh/uv/) version 0.12.16.
 
 ```sh
 git clone https://github.com/srinidhi621/health-observatory.git
 cd health-observatory
 uv sync
-uv run python -m portal.preview
 ```
 
-Open `Health-Observatory-Preview.html` in your browser. To explore the full journal with an isolated sample database, run the following commands.
+### Try the dashboard with sample data
+
+Use a new directory for the sample database. Keep it separate from your personal records.
 
 ```sh
 uv run observatory demo .runtime/demo
 uv run observatory --data-dir .runtime/demo dashboard
 ```
 
-<br clear="right">
+Open [the local dashboard](http://127.0.0.1:8501). The first command creates the sample database. To reopen it later, run only the second command.
 
-For your own records, follow the [setup and import guide](docs/SETUP.md). You can start with a Garmin export ZIP. Incremental updates require Garmin Personal API access. The macOS scheduler and Keychain integration are optional.
+For a standalone copy of the browser demo, run `uv run python -m portal.preview` and open `Health-Observatory-Preview.html` in your browser.
+
+### Import your Garmin history
+
+Follow the [setup and import guide](docs/SETUP.md) to load your Garmin export ZIP. You need Garmin Personal API access only if you want to sync updates directly from Garmin. On macOS, you can also schedule updates and store credentials in Keychain.
 
 ## How it works
 
 ```mermaid
 flowchart TD
-    A[Garmin export] --> C[Decode and normalize]
-    B[Personal API] --> C
-    C --> D[(Local SQLite store)]
-    N[Workout notes] --> R[Review proposed sessions]
-    D -->|Recorded markers| R
+    A[Garmin export] --> C[Import readings]
+    B[Garmin Personal API] --> C
+    C --> D[(Local SQLite database)]
+    N[Workout notes] --> R[Review suggested workouts]
+    D -->|Recorded times| R
     R -->|Confirmed workouts| D
-    D --> Q[Time-bounded queries]
-    Q --> V[Dashboard and MCP]
-    D --> E[Optional encrypted snapshot]
+    D --> Q[Select a date range]
+    Q --> V[Dashboard and MCP clients]
+    D --> E[Optional encrypted summary]
     E --> P[Private phone dashboard]
 ```
 
-**Ingestion.** The importer retains the original files and records their provenance. Incremental sync uses per-stream watermarks and overlaps previous days to pick up corrections. Unsupported observations appear in quality reports.
+**Garmin readings.** The importer keeps the original files and tracks where each reading came from. The journal tracks the last sync for each type of reading. It also checks recent days for corrections. The data quality report lists readings the importer could not interpret.
 
-**Workout history.** The journal separates reported exercises from sensor observations. Corrections use revisions, and repeated submissions with the same idempotency key return the original result.
+**Workout notes.** The journal keeps your notes separate from watch readings and saves a history of corrections. If you submit a workout twice with the same idempotency key, the journal returns the first result without adding a duplicate.
 
-**Conversational access.** The local MCP server starts read-only. A connected client can ask which sessions have recorded set times or compare training volume across visits. Writes require separate authorization. The dashboard and importer work without an AI provider.
+**Assistant access.** You can connect an assistant through the local Model Context Protocol (MCP) server. For example, ask it to compare training volume across two workouts or identify which sets have recorded times. The server starts in read-only mode. You must authorize writes separately. You can import data and use the dashboard without an AI provider.
 
-## Privacy and deployment
+## Privacy
 
-The default data directory is `personal-data/`, excluded from Git. Keep exports, tokens, backups and screenshots of personal readings out of commits, pull requests and issues. Use synthetic examples for bug reports.
+Git ignores the default data folder, `personal-data/`. Keep exports, tokens, backups and screenshots of personal readings out of commits, pull requests and issues. Use sample data when reporting bugs.
 
-The [optional phone relay](docs/PHONE.md) sends an encrypted summary to Cloudflare and can mirror encrypted history to a separate private GitHub repository. The public demo has no connection to those services. See [Security](SECURITY.md) for the data each integration can access.
+If you enable the [phone relay](docs/PHONE.md), it sends an encrypted summary to Cloudflare. You can also save an encrypted copy of your history in a separate private GitHub repository. The public demo connects to neither service. [Security](SECURITY.md) explains what each integration can access.
 
 ## Further reading
 
