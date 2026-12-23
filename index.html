@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f3f6f4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Health Observatory</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f3f6f4;--ink:#142e2b;--muted:#5d706e;--line:#dfe7e3;--green:#116b58;--r:24px;--gap:18px;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}
+body,h1,h2,h3,p{margin:0}
+body{padding:0 max(18px,env(safe-area-inset-left)) calc(40px + env(safe-area-inset-bottom));max-width:1216px;margin:auto}
+button,select,input{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+button{touch-action:manipulation;transition:background .18s,transform .18s,box-shadow .18s}
+button:active{transform:scale(.98)}
+:focus-visible{outline:3px solid #168bba;outline-offset:3px}
+h1,h2,h3,b,strong{font-weight:620}
+h1{font-size:clamp(30px,3.1vw,44px);line-height:1.1;letter-spacing:-.046em}
+h2{font-size:21px;letter-spacing:-.03em}
+h3{font-size:17px;letter-spacing:-.015em}
+small,.muted{color:var(--muted);font-size:13px}
+.row,.line,header,nav,.pill,.icon,.tabs,.period{display:flex;align-items:center;gap:10px}
+.line,header{justify-content:space-between}
+.row>*{min-width:0}
+.icon{display:inline-flex;justify-content:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--tint,#e6f3eb);color:var(--accent,var(--green))}
+svg{display:block;flex:none}
+header{padding:27px 0;border-bottom:1px solid var(--line);gap:18px}
+.brand{letter-spacing:-.04em;font-size:21px;font-weight:660}
+.pill{border-radius:40px;padding:12px 18px;font-size:14px;font-weight:600;justify-content:center;background:white;box-shadow:0 1px 3px #15342e12}
+#log-workout{background:#153c35;color:white;white-space:nowrap}
+#log-workout:hover{background:#245c51}
+.tabs{gap:4px}
+.tabs button,.period button{font-size:14px;font-weight:560;border-radius:99px;padding:10px 15px;color:var(--muted)}
+.tabs button[aria-pressed=true]{background:#deebe4;color:#135444}
+.tabs button:hover,.period button:hover{color:#0e4334}
+#demo{padding:7px 0;text-align:center;font-weight:650;background:#ffe1ab;color:#593812;font-size:13px}
+.head{margin:34px 0 24px}
+.status{display:flex;align-items:center;gap:6px;margin-top:10px;color:var(--muted);font-size:13px;flex-wrap:wrap}
+.status:before{content:"";width:7px;height:7px;border-radius:50%;background:#308368}
+.stale:before{background:#d1832a}
+.datepick{position:relative}
+.datepick input{position:absolute;width:100%;height:100%;inset:0;opacity:0}
+.datepick:focus-within{outline:2px solid #168bba}
+.datepick input::-webkit-calendar-picker-indicator{position:absolute;width:100%;height:100%;inset:0}
+.grid,.pair,.metrics{display:grid;gap:var(--gap);grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid{grid-template-columns:1.05fr 1fr}
+.stack{display:grid;gap:var(--gap);align-content:start;min-width:0}
+.card,.hero,dialog{border-radius:var(--r);background:#fff;box-shadow:0 2px 5px #183e3505,0 8px 24px #183e3504;border:1px solid #16382c09;min-width:0}
+.card{padding:23px}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(135deg,#103c3b,#0b302e);color:white;padding:26px 28px;display:flex;flex-direction:column;justify-content:space-between;gap:18px}
+.landscape{position:absolute;right:0;top:0;width:84%;height:67%;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 60%),linear-gradient(0deg,transparent,#000 44%);mask-composite:intersect}
+.hero .icon{background:#ffffff17;color:#b4f6cb}
+.hero .big{font-size:clamp(50px,5vw,72px);line-height:1;margin:17px 0 8px;letter-spacing:-.06em;font-weight:580}
+.hero small{color:#d0e5de}
+.bars{display:flex;gap:4%;align-items:stretch;margin:0 2%}
+.bars button{display:flex;align-items:center;flex-direction:column;flex:1;gap:7px;color:#c1ded3;font-size:12px;max-width:16%}
+.track{height:82px;width:min(100%,23px);border-radius:9px;display:flex;align-items:end;background:#d4f4ec15;overflow:hidden}
+.track i{border-radius:8px;width:100%;background:linear-gradient(#abeac9,#56bea5)}
+.bars button:last-child{color:#ffdd99}
+.bars button:last-child i{background:#ffda8b}
+.bars button:hover i{background:white}
+.metric{position:relative;text-align:left;overflow:hidden;display:flex;flex-direction:column;gap:12px;justify-content:space-between;padding:20px}
+button.card:hover,.journal:hover{box-shadow:0 4px 22px #17463612;transform:translateY(-2px)}
+.metric .label{font-size:15px;letter-spacing:-.015em;font-weight:600}
+.metric strong{font-size:34px;letter-spacing:-.05em;line-height:1.1}
+.metric .spark{height:39px;width:100%}
+.metric .line{width:100%}
+.faint{color:#81938f}
+.lower{margin-top:var(--gap);grid-template-columns:1fr 1.05fr;align-items:start}
+.cut,.item,summary{padding:14px 0;border-bottom:1px solid #e9eeeb}
+.item:last-child,.cut:last-child,details:last-child summary{border:none;padding-bottom:0}
+.item b{font-size:15px}
+.item small,.item b{display:block}
+.item .end{text-align:right}
+summary{cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";color:var(--green);font-size:20px}
+details[open]>summary:after{content:"−"}
+details[open] summary{padding-bottom:12px}
+.action{font-weight:600;font-size:14px;color:var(--green);padding:4px}
+.period{background:#eaf0ed;border-radius:40px;gap:1px;padding:3px}
+.period button{font-size:12px;padding:6px 11px}
+.period button[aria-pressed=true]{color:var(--ink);background:white;box-shadow:0 1px 3px #15342e14}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.1em;font-weight:650;color:var(--muted)}
+.tag{display:inline-flex;padding:5px 10px;border-radius:9px;font-size:12px;font-weight:600;color:#185c4e;background:#e5f4ec}
+.subtitle{margin:5px 0 12px}
+.journal{display:block;width:100%;text-align:left;overflow-wrap:anywhere}
+.journal h3{text-transform:capitalize;font-size:19px}
+.metriclist{display:grid;grid-template-columns:1fr repeat(3,auto);align-items:center;column-gap:15px;margin-top:12px}
+.metriclist>*{border-bottom:1px solid #e9eeeb;padding:11px 0;font-size:14px;text-align:right;align-self:stretch}
+.metriclist>*:nth-child(4n+1){text-align:left}
+.metriclist>:nth-last-child(-n+4){border:0;padding-bottom:0}
+.metriclist>small{font-size:12px}
+.metriclist button{font-weight:560;color:var(--green)}
+.chart{width:100%;height:145px;margin:18px 0 6px}
+.dialoghead{padding-bottom:10px}
+dialog{max-width:min(540px,94vw);width:100%;max-height:87dvh;padding:24px;color:var(--ink);overflow-wrap:anywhere}
+dialog::backdrop{background:#0e2e2a66;backdrop-filter:blur(4px)}
+select{background:#eef4f1;max-width:100%;padding:12px;border-radius:12px;margin-top:12px}
+footer{margin:28px 0;text-align:center;font-size:12px;color:var(--muted)}
+@media(max-width:920px){
+header{flex-wrap:wrap;gap:14px;padding:21px 0 15px}.tabs{order:3;width:100%;justify-content:center}.grid{grid-template-columns:1fr}.metric{padding:18px}.head{margin:22px 0}.hero{gap:28px}.pair{grid-template-columns:1fr}}
+@media(max-width:580px){
+:root{--gap:12px;--r:20px}
+body{padding-inline:15px}.brand{font-size:18px;gap:6px}.pill{font-size:13px;padding:11px 12px;gap:6px}
+.tabs{justify-content:space-between;gap:0}.tabs button{padding:9px 8px;font-size:13px}
+.head{align-items:start;position:relative;display:block}.datepick{position:absolute;right:0;top:-2px}
+.status{font-size:12px;margin-top:15px}
+.hero{padding:20px 21px;gap:22px}.track{height:61px;width:17px}.landscape{width:90%}
+.card,dialog{padding:17px}.metric{padding:14px;gap:10px}.metric .icon{height:28px;width:28px}.metric .icon svg{width:17px}.metric .row{gap:6px}.metric .label{font-size:13px}.metric .faint{display:none}.metric strong{font-size:28px}.metric .spark{height:28px}.metric small{font-size:12px}
+.metriclist{column-gap:9px}.metriclist>*{font-size:13px}.metriclist>small{font-size:11px}
+h2{font-size:19px}.item b{font-size:14px}.item small{font-size:12px}.item{gap:6px}.period button{padding:7px 9px}
+}
+@media(max-width:380px){#log-workout span{display:none}.tabs button{font-size:12px;padding:9px 6px}.metric .label{font-size:12px}.datepick svg{display:none}.datepick{padding:9px}.head h1{font-size:26px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="demo" hidden>Synthetic data · Preview only</div>
+<header>
+<div class="brand row"><svg viewBox="0 0 40 40" width="37" height="37" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="13" fill="#103f37"/><circle cx="23" cy="15" r="6" fill="#ffda91"/><path d="M7 25L15 17L20 23L25 19L33 26M10 29H30" stroke="#9ceeca" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Health Observatory</div>
+<nav class="tabs" aria-label="Dashboard sections"></nav>
+<button class="pill" id="log-workout" aria-label="Log workout"><svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14M10 3v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Log workout</span></button>
+</header>
+<main></main>
+<footer></footer>
+<dialog id="detail" aria-label="Details"></dialog>
+<template id="ridge">
+<svg class="landscape" viewBox="0 0 440 240" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">
+<defs>
+<radialGradient id="sky" cx="72%" cy="48%" r="68%"><stop stop-color="#f0ad72"/><stop offset=".43" stop-color="#839f87"/><stop offset="1" stop-color="#1b5351"/></radialGradient>
+<linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffedb1"/><stop offset="1" stop-color="#ffc77e"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0H440V240H0z"/>
+<g fill="none" stroke="#ffe5b4" opacity=".26"><circle cx="317" cy="89" r="60"/><circle cx="317" cy="89" r="78"/><circle cx="317" cy="89" r="96"/><circle cx="317" cy="89" r="114"/></g>
+<circle fill="url(#sun)" cx="317" cy="89" r="42"/>
+<path fill="#72968a" d="M0 155L126 88L167 124L216 104L253 116L285 98L324 121L391 74L400 78L440 54V240H0Z"/>
+<path fill="#447b70" d="M0 140L117 60L162 100L180 97L206 125L231 125L274 149L326 119L356 112L384 92L395 96L440 70V240H0Z"/>
+<path fill="#255f58" d="M0 82L112 121L171 93L192 116L224 123L260 157L304 170L379 135L440 124V240H0Z"/>
+<path fill="#194c47" d="M0 112L157 155L189 137L274 176L351 156L400 127L440 109V240H0Z"/>
+<path fill="#0e3937" d="M0 98L178 174L234 164L316 197L390 166L440 155V240H0Z"/>
+<path fill="none" stroke="#234e45" stroke-linecap="round" stroke-width="1.7" d="M219 57q6 -2 9 3q1 -6 8 -7M243 44q4 -1 7 2q0 -4 6 -5"/>
+</svg>
+</template>
+<script>
+(()=>{
+'use strict';
+const data={"activities":[{"day":"2026-12-22","name":"Elliptical","seconds":300,"time":"07:00"},{"day":"2026-12-22","name":"Strength training","seconds":600,"time":"07:05"},{"day":"2026-12-22","name":"Treadmill","seconds":300,"time":"07:15"},{"day":"2026-11-20","name":"Strength training","seconds":2520,"time":"07:00"},{"day":"2026-11-24","name":"Strength training","seconds":2580,"time":"07:00"},{"day":"2026-11-28","name":"Strength training","seconds":2640,"time":"07:00"},{"day":"2026-12-02","name":"Strength training","seconds":2700,"time":"07:00"},{"day":"2026-12-06","name":"Strength training","seconds":2760,"time":"07:00"},{"day":"2026-12-10","name":"Strength training","seconds":2820,"time":"07:00"},{"day":"2026-12-14","name":"Strength training","seconds":2880,"time":"07:00"},{"day":"2026-12-18","name":"Strength training","seconds":2940,"time":"07:00"}],"asOf":"2026-12-23T17:57:53+05:30","days":{"2026-09-23":{"body_battery":65.0,"hrv":52.0,"resting_hr":62.0,"sleep_score":86,"sleep_seconds":26400.0,"steps":8600.0,"stress":36.0},"2026-09-24":{"body_battery":67.0,"hrv":53.0,"resting_hr":63.0,"sleep_score":77,"sleep_seconds":26796.0,"steps":10671.0,"stress":35.0},"2026-09-25":{"body_battery":69.0,"hrv":55.0,"resting_hr":63.0,"sleep_score":75,"sleep_seconds":27167.0,"steps":9022.0,"stress":34.0},"2026-09-26":{"body_battery":71.0,"hrv":56.0,"resting_hr":64.0,"sleep_score":89,"sleep_seconds":27491.0,"steps":7556.0,"stress":33.0},"2026-09-27":{"body_battery":73.0,"hrv":57.0,"resting_hr":65.0,"sleep_score":85,"sleep_seconds":27746.0,"steps":9735.0,"stress":32.0},"2026-09-28":{"body_battery":74.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":75,"sleep_seconds":27918.0,"steps":11424.0,"stress":31.0},"2026-09-29":{"body_battery":74.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":86,"sleep_seconds":27996.0,"steps":9383.0,"stress":31.0},"2026-09-30":{"body_battery":74.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":88,"sleep_seconds":27974.0,"steps":7919.0,"stress":31.0},"2026-10-01":{"body_battery":73.0,"hrv":57.0,"resting_hr":65.0,"sleep_score":73,"sleep_seconds":27855.0,"steps":10017.0,"stress":31.0},"2026-10-02":{"body_battery":72.0,"hrv":57.0,"resting_hr":64.0,"sleep_score":77,"sleep_seconds":27645.0,"steps":11193.0,"stress":32.0},"2026-10-03":{"body_battery":70.0,"hrv":56.0,"resting_hr":64.0,"sleep_score":85,"sleep_seconds":27358.0,"steps":8740.0,"stress":33.0},"2026-10-04":{"body_battery":68.0,"hrv":54.0,"resting_hr":63.0,"sleep_score":72,"sleep_seconds":27011.0,"steps":7311.0,"stress":34.0},"2026-10-05":{"body_battery":66.0,"hrv":53.0,"resting_hr":62.0,"sleep_score":69,"sleep_seconds":26626.0,"steps":9373.0,"stress":35.0},"2026-10-06":{"body_battery":64.0,"hrv":51.0,"resting_hr":62.0,"sleep_score":81,"sleep_seconds":26227.0,"steps":10152.0,"stress":37.0},"2026-10-07":{"body_battery":62.0,"hrv":50.0,"resting_hr":61.0,"sleep_score":74,"sleep_seconds":25839.0,"steps":7498.0,"stress":38.0},"2026-10-08":{"body_battery":60.0,"hrv":49.0,"resting_hr":60.0,"sleep_score":65,"sleep_seconds":25486.0,"steps":6341.0,"stress":39.0},"2026-10-09":{"body_battery":58.0,"hrv":47.0,"resting_hr":60.0,"sleep_score":78,"sleep_seconds":25189.0,"steps":8578.0,"stress":40.0},"2026-10-10":{"body_battery":57.0,"hrv":47.0,"resting_hr":59.0,"sleep_score":80,"sleep_seconds":24968.0,"steps":9198.0,"stress":40.0},"2026-10-11":{"body_battery":56.0,"hrv":46.0,"resting_hr":59.0,"sleep_score":69,"sleep_seconds":24836.0,"steps":6621.0,"stress":41.0},"2026-10-12":{"body_battery":56.0,"hrv":46.0,"resting_hr":59.0,"sleep_score":78,"sleep_seconds":24801.0,"steps":5970.0,"stress":41.0},"2026-10-13":{"body_battery":56.0,"hrv":46.0,"resting_hr":59.0,"sleep_score":88,"sleep_seconds":24866.0,"steps":8538.0,"stress":41.0},"2026-10-14":{"body_battery":57.0,"hrv":47.0,"resting_hr":59.0,"sleep_score":77,"sleep_seconds":25026.0,"steps":9127.0,"stress":40.0},"2026-10-15":{"body_battery":59.0,"hrv":48.0,"resting_hr":60.0,"sleep_score":78,"sleep_seconds":25271.0,"steps":6744.0,"stress":40.0},"2026-10-16":{"body_battery":60.0,"hrv":49.0,"resting_hr":60.0,"sleep_score":91,"sleep_seconds":25587.0,"steps":6631.0,"stress":39.0},"2026-10-17":{"body_battery":62.0,"hrv":50.0,"resting_hr":61.0,"sleep_score":83,"sleep_seconds":25953.0,"steps":9453.0,"stress":37.0},"2026-10-18":{"body_battery":65.0,"hrv":52.0,"resting_hr":62.0,"sleep_score":75,"sleep_seconds":26347.0,"steps":9904.0,"stress":36.0},"2026-10-19":{"body_battery":67.0,"hrv":53.0,"resting_hr":63.0,"sleep_score":87,"sleep_seconds":26744.0,"steps":7597.0,"stress":35.0},"2026-10-20":{"body_battery":69.0,"hrv":55.0,"resting_hr":63.0,"sleep_score":84,"sleep_seconds":27120.0,"steps":7826.0,"stress":34.0},"2026-10-21":{"body_battery":71.0,"hrv":56.0,"resting_hr":64.0,"sleep_score":71,"sleep_seconds":27451.0,"steps":10635.0,"stress":33.0},"2026-10-22":{"body_battery":72.0,"hrv":57.0,"resting_hr":64.0,"sleep_score":78,"sleep_seconds":27717.0,"steps":10697.0,"stress":32.0},"2026-10-23":{"body_battery":73.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":82,"sleep_seconds":27901.0,"steps":8248.0,"stress":31.0},"2026-10-24":{"body_battery":74.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":68,"sleep_seconds":27991.0,"steps":8583.0,"stress":31.0},"2026-10-25":{"body_battery":74.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":70,"sleep_seconds":27983.0,"steps":11136.0,"stress":31.0},"2026-10-26":{"body_battery":73.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":81,"sleep_seconds":27876.0,"steps":10641.0,"stress":31.0},"2026-10-27":{"body_battery":72.0,"hrv":57.0,"resting_hr":64.0,"sleep_score":72,"sleep_seconds":27678.0,"steps":7970.0,"stress":32.0},"2026-10-28":{"body_battery":71.0,"hrv":56.0,"resting_hr":64.0,"sleep_score":67,"sleep_seconds":27400.0,"steps":8348.0,"stress":33.0},"2026-10-29":{"body_battery":69.0,"hrv":54.0,"resting_hr":63.0,"sleep_score":81,"sleep_seconds":27059.0,"steps":10616.0,"stress":34.0},"2026-10-30":{"body_battery":67.0,"hrv":53.0,"resting_hr":63.0,"sleep_score":80,"sleep_seconds":26678.0,"steps":9639.0,"stress":35.0},"2026-10-31":{"body_battery":64.0,"hrv":52.0,"resting_hr":62.0,"sleep_score":71,"sleep_seconds":26280.0,"steps":6905.0,"stress":36.0},"2026-11-01":{"body_battery":62.0,"hrv":50.0,"resting_hr":61.0,"sleep_score":82,"sleep_seconds":25889.0,"steps":7495.0,"stress":38.0},"2026-11-02":{"body_battery":60.0,"hrv":49.0,"resting_hr":60.0,"sleep_score":88,"sleep_seconds":25530.0,"steps":9657.0,"stress":39.0},"2026-11-03":{"body_battery":58.0,"hrv":48.0,"resting_hr":60.0,"sleep_score":76,"sleep_seconds":25224.0,"steps":8448.0,"stress":40.0},"2026-11-04":{"body_battery":57.0,"hrv":47.0,"resting_hr":59.0,"sleep_score":81,"sleep_seconds":24992.0,"steps":5938.0,"stress":40.0},"2026-11-05":{"body_battery":56.0,"hrv":46.0,"resting_hr":59.0,"sleep_score":91,"sleep_seconds":24848.0,"steps":6975.0,"stress":41.0},"2026-11-06":{"body_battery":56.0,"hrv":46.0,"resting_hr":59.0,"sleep_score":80,"sleep_seconds":24800.0,"steps":9227.0,"stress":41.0},"2026-11-07":{"body_battery":56.0,"hrv":46.0,"resting_hr":59.0,"sleep_score":75,"sleep_seconds":24852.0,"steps":7992.0,"stress":41.0},"2026-11-08":{"body_battery":57.0,"hrv":47.0,"resting_hr":59.0,"sleep_score":87,"sleep_seconds":24999.0,"steps":5883.0,"stress":40.0},"2026-11-09":{"body_battery":58.0,"hrv":48.0,"resting_hr":60.0,"sleep_score":80,"sleep_seconds":25234.0,"steps":7444.0,"stress":40.0},"2026-11-10":{"body_battery":60.0,"hrv":49.0,"resting_hr":60.0,"sleep_score":69,"sleep_seconds":25541.0,"steps":9783.0,"stress":39.0},"2026-11-11":{"body_battery":62.0,"hrv":50.0,"resting_hr":61.0,"sleep_score":78,"sleep_seconds":25902.0,"steps":8508.0,"stress":38.0},"2026-11-12":{"body_battery":64.0,"hrv":52.0,"resting_hr":62.0,"sleep_score":80,"sleep_seconds":26294.0,"steps":6738.0,"stress":36.0},"2026-11-13":{"body_battery":67.0,"hrv":53.0,"resting_hr":63.0,"sleep_score":66,"sleep_seconds":26692.0,"steps":8654.0,"stress":35.0},"2026-11-14":{"body_battery":69.0,"hrv":55.0,"resting_hr":63.0,"sleep_score":72,"sleep_seconds":27072.0,"steps":10860.0,"stress":34.0},"2026-11-15":{"body_battery":71.0,"hrv":56.0,"resting_hr":64.0,"sleep_score":81,"sleep_seconds":27411.0,"steps":9335.0,"stress":33.0},"2026-11-16":{"body_battery":72.0,"hrv":57.0,"resting_hr":64.0,"sleep_score":70,"sleep_seconds":27686.0,"steps":7684.0,"stress":32.0},"2026-11-17":{"body_battery":73.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":70,"sleep_seconds":27882.0,"steps":9682.0,"stress":31.0},"2026-11-18":{"body_battery":74.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":84,"sleep_seconds":27985.0,"steps":11485.0,"stress":31.0},"2026-11-19":{"body_battery":74.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":79,"sleep_seconds":27990.0,"steps":9524.0,"stress":31.0},"2026-11-20":{"body_battery":73.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":73,"sleep_seconds":27896.0,"steps":7842.0,"stress":31.0},"2026-11-21":{"body_battery":72.0,"hrv":57.0,"resting_hr":64.0,"sleep_score":86,"sleep_seconds":27709.0,"steps":9772.0,"stress":32.0},"2026-11-22":{"body_battery":71.0,"hrv":56.0,"resting_hr":64.0,"sleep_score":88,"sleep_seconds":27440.0,"steps":11085.0,"stress":33.0},"2026-11-23":{"body_battery":69.0,"hrv":55.0,"resting_hr":63.0,"sleep_score":75,"sleep_seconds":27107.0,"steps":8710.0,"stress":34.0},"2026-11-24":{"body_battery":67.0,"hrv":53.0,"resting_hr":63.0,"sleep_score":83,"sleep_seconds":26730.0,"steps":7079.0,"stress":35.0},"2026-11-25":{"body_battery":65.0,"hrv":52.0,"resting_hr":62.0,"sleep_score":90,"sleep_seconds":26333.0,"steps":9031.0,"stress":36.0},"2026-11-26":{"body_battery":62.0,"hrv":50.0,"resting_hr":61.0,"sleep_score":76,"sleep_seconds":25939.0,"steps":10004.0,"stress":37.0},"2026-11-27":{"body_battery":60.0,"hrv":49.0,"resting_hr":60.0,"sleep_score":75,"sleep_seconds":25575.0,"steps":7453.0,"stress":39.0},"2026-11-28":{"body_battery":59.0,"hrv":48.0,"resting_hr":60.0,"sleep_score":86,"sleep_seconds":25261.0,"steps":6130.0,"stress":40.0},"2026-11-29":{"body_battery":57.0,"hrv":47.0,"resting_hr":59.0,"sleep_score":76,"sleep_seconds":25019.0,"steps":8327.0,"stress":40.0},"2026-11-30":{"body_battery":56.0,"hrv":46.0,"resting_hr":59.0,"sleep_score":67,"sleep_seconds":24862.0,"steps":9189.0,"stress":41.0},"2026-12-01":{"body_battery":56.0,"hrv":46.0,"resting_hr":59.0,"sleep_score":79,"sleep_seconds":24801.0,"steps":6726.0,"stress":41.0},"2026-12-02":{"body_battery":56.0,"hrv":46.0,"resting_hr":59.0,"sleep_score":77,"sleep_seconds":24839.0,"steps":5924.0,"stress":41.0},"2026-12-03":{"body_battery":57.0,"hrv":47.0,"resting_hr":59.0,"sleep_score":65,"sleep_seconds":24974.0,"steps":8486.0,"stress":40.0},"2026-12-04":{"body_battery":58.0,"hrv":47.0,"resting_hr":60.0,"sleep_score":75,"sleep_seconds":25198.0,"steps":9324.0,"stress":40.0},"2026-12-05":{"body_battery":60.0,"hrv":49.0,"resting_hr":60.0,"sleep_score":82,"sleep_seconds":25497.0,"steps":7021.0,"stress":39.0},"2026-12-06":{"body_battery":62.0,"hrv":50.0,"resting_hr":61.0,"sleep_score":70,"sleep_seconds":25852.0,"steps":6728.0,"stress":38.0},"2026-12-07":{"body_battery":64.0,"hrv":51.0,"resting_hr":62.0,"sleep_score":74,"sleep_seconds":26241.0,"steps":9535.0,"stress":36.0},"2026-12-08":{"body_battery":66.0,"hrv":53.0,"resting_hr":62.0,"sleep_score":87,"sleep_seconds":26640.0,"steps":10198.0,"stress":35.0},"2026-12-09":{"body_battery":69.0,"hrv":54.0,"resting_hr":63.0,"sleep_score":79,"sleep_seconds":27024.0,"steps":7899.0,"stress":34.0},"2026-12-10":{"body_battery":70.0,"hrv":56.0,"resting_hr":64.0,"sleep_score":75,"sleep_seconds":27369.0,"steps":7898.0,"stress":33.0},"2026-12-11":{"body_battery":72.0,"hrv":57.0,"resting_hr":64.0,"sleep_score":89,"sleep_seconds":27654.0,"steps":10670.0,"stress":32.0},"2026-12-12":{"body_battery":73.0,"hrv":57.0,"resting_hr":65.0,"sleep_score":86,"sleep_seconds":27861.0,"steps":10902.0,"stress":31.0},"2026-12-13":{"body_battery":74.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":75,"sleep_seconds":27977.0,"steps":8399.0,"stress":31.0},"2026-12-14":{"body_battery":74.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":84,"sleep_seconds":27995.0,"steps":8473.0,"stress":31.0},"2026-12-15":{"body_battery":74.0,"hrv":58.0,"resting_hr":65.0,"sleep_score":87,"sleep_seconds":27914.0,"steps":10996.0,"stress":31.0},"2026-12-16":{"body_battery":73.0,"hrv":57.0,"resting_hr":65.0,"sleep_score":73,"sleep_seconds":27739.0,"steps":10664.0,"stress":32.0},"2026-12-17":{"body_battery":71.0,"hrv":56.0,"resting_hr":64.0,"sleep_score":75,"sleep_seconds":27480.0,"steps":7919.0,"stress":33.0},"2026-12-18":{"body_battery":69.0,"hrv":55.0,"resting_hr":63.0,"sleep_score":84,"sleep_seconds":27155.0,"steps":8057.0,"stress":34.0},"2026-12-19":{"body_battery":67.0,"hrv":53.0,"resting_hr":63.0,"sleep_score":72,"sleep_seconds":26782.0,"steps":10347.0,"stress":35.0},"2026-12-20":{"body_battery":65.0,"hrv":52.0,"resting_hr":62.0,"sleep_score":67,"sleep_seconds":26386.0,"steps":9564.0,"stress":36.0},"2026-12-21":{"body_battery":63.0,"hrv":50.0,"resting_hr":61.0,"sleep_score":80,"sleep_seconds":25990.0,"steps":6776.0,"stress":37.0},"2026-12-22":{"body_battery":61.0,"hrv":49.0,"resting_hr":61.0,"sleep_score":75,"sleep_seconds":25621.0,"steps":7180.0,"stress":38.0},"2026-12-23":{"body_battery":59.0,"hrv":48.0,"resting_hr":60.0,"sleep_score":66,"sleep_seconds":25299.0,"steps":9436.0,"stress":39.0}},"goals":[{"due":"2027-03-23","metric":"Plank","target":75,"unit":"seconds"}],"sessions":[{"day":"2026-11-20","exercises":[{"name":"Barbell row","sets":[{"convention":"total","kg":22,"reps":8},{"convention":"total","kg":22,"reps":8},{"convention":"total","kg":22,"reps":8}]},{"name":"Assisted chin-up","sets":[{"convention":"assisted","kg":48,"reps":5},{"convention":"assisted","kg":48,"reps":5},{"convention":"assisted","kg":48,"reps":5}]},{"name":"Plank","sets":[{"hold_s":25},{"hold_s":25}]}],"minutes":42,"time":"07:00"},{"day":"2026-11-24","exercises":[{"name":"Barbell row","sets":[{"convention":"total","kg":25,"reps":8},{"convention":"total","kg":25,"reps":8},{"convention":"total","kg":25,"reps":8}]},{"name":"Assisted chin-up","sets":[{"convention":"assisted","kg":46,"reps":5},{"convention":"assisted","kg":46,"reps":5},{"convention":"assisted","kg":46,"reps":5}]},{"name":"Plank","sets":[{"hold_s":28},{"hold_s":28}]}],"minutes":43,"time":"07:00"},{"day":"2026-11-28","exercises":[{"name":"Barbell row","sets":[{"convention":"total","kg":28,"reps":8},{"convention":"total","kg":28,"reps":8},{"convention":"total","kg":28,"reps":8}]},{"name":"Assisted chin-up","sets":[{"convention":"assisted","kg":44,"reps":5},{"convention":"assisted","kg":44,"reps":5},{"convention":"assisted","kg":44,"reps":5}]},{"name":"Plank","sets":[{"hold_s":31},{"hold_s":31}]}],"minutes":44,"time":"07:00"},{"day":"2026-12-02","exercises":[{"name":"Barbell row","sets":[{"convention":"total","kg":28,"reps":8},{"convention":"total","kg":28,"reps":8},{"convention":"total","kg":28,"reps":8}]},{"name":"Assisted chin-up","sets":[{"convention":"assisted","kg":42,"reps":5},{"convention":"assisted","kg":42,"reps":5},{"convention":"assisted","kg":42,"reps":5}]},{"name":"Plank","sets":[{"hold_s":34},{"hold_s":34}]}],"minutes":45,"time":"07:00"},{"day":"2026-12-06","exercises":[{"name":"Barbell row","sets":[{"convention":"total","kg":31,"reps":8},{"convention":"total","kg":31,"reps":8},{"convention":"total","kg":31,"reps":8}]},{"name":"Assisted chin-up","sets":[{"convention":"assisted","kg":40,"reps":5},{"convention":"assisted","kg":40,"reps":5},{"convention":"assisted","kg":40,"reps":5}]},{"name":"Plank","sets":[{"hold_s":37},{"hold_s":37}]}],"minutes":46,"time":"07:00"},{"day":"2026-12-10","exercises":[{"name":"Barbell row","sets":[{"convention":"total","kg":34,"reps":8},{"convention":"total","kg":34,"reps":8},{"convention":"total","kg":34,"reps":8}]},{"name":"Assisted chin-up","sets":[{"convention":"assisted","kg":38,"reps":5},{"convention":"assisted","kg":38,"reps":5},{"convention":"assisted","kg":38,"reps":5}]},{"name":"Plank","sets":[{"hold_s":40},{"hold_s":40}]}],"minutes":47,"time":"07:00"},{"day":"2026-12-14","exercises":[{"name":"Barbell row","sets":[{"convention":"total","kg":34,"reps":8},{"convention":"total","kg":34,"reps":8},{"convention":"total","kg":34,"reps":8}]},{"name":"Assisted chin-up","sets":[{"convention":"assisted","kg":36,"reps":5},{"convention":"assisted","kg":36,"reps":5},{"convention":"assisted","kg":36,"reps":5}]},{"name":"Plank","sets":[{"hold_s":43},{"hold_s":43}]}],"minutes":48,"time":"07:00"},{"day":"2026-12-18","exercises":[{"name":"Barbell row","sets":[{"convention":"total","kg":37,"reps":8},{"convention":"total","kg":37,"reps":8},{"convention":"total","kg":37,"reps":8}]},{"name":"Assisted chin-up","sets":[{"convention":"assisted","kg":34,"reps":5},{"convention":"assisted","kg":34,"reps":5},{"convention":"assisted","kg":34,"reps":5}]},{"name":"Plank","sets":[{"hold_s":46},{"hold_s":46}]}],"minutes":49,"time":"07:00"},{"day":"2026-12-22","exercises":[{"name":"Barbell row","sets":[{"convention":"total","kg":40,"reps":8},{"convention":"total","kg":40,"reps":8},{"convention":"total","kg":40,"reps":8}]},{"name":"Assisted chin-up","sets":[{"convention":"assisted","kg":32,"reps":5},{"convention":"assisted","kg":32,"reps":5},{"convention":"assisted","kg":32,"reps":5}]},{"name":"Plank","sets":[{"hold_s":49},{"hold_s":49}]}],"minutes":50,"time":"07:00"}],"sync":{"day":"2026-12-23","pending":0,"status":"demo","updated":null},"synthetic":true,"zone":"Asia/Kolkata"};
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const glyphs={
+ steps:'M14 6a2 2 0 1 1 0-4 2 2 0 1 1 0 4M5 13l3-4 4-1 3 4 4 1M12 8l-2 7 5 2 2 5M10 15l-2 4-4 2',
+ sleep:'M20 14A9 9 0 0 1 10 3a9.2 9.2 0 1 0 10 11M17 3v5m-2.5-2.5h5',
+ heart:'M12 21C2 15-1 8 4 5Q8 2 12 7Q16 2 20 5C25 8 22 15 12 21Z',
+ wave:'M2 12h4l3-8 5 16 3-8h5',
+ battery:'M3 6h16v12H3zM22 10v4M6 9v6m3-6v6m3-6v6',
+ gym:'M2 9v6M5 6v12M8 8v8M8 12h8M16 8v8M19 6v12M22 9v6',
+ date:'M3 5h18v16H3zM3 10h18M8 3v4m8-4v4',
+ arrow:'M9 5l7 7-7 7',close:'M6 6l12 12M18 6L6 18'
+};
+const icon=(name,size=20)=>'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+glyphs[name]+'"/></svg>';
+const metrics={
+ steps:['Steps','steps','steps','#15846b','#e3f4ef'],
+ sleep_score:['Sleep score','/ 100','sleep','#7655cb','#eee9ff'],
+ resting_hr:['Resting HR','bpm','heart','#df555c','#ffebeb'],
+ hrv:['HRV','ms','wave','#2e7cbf','#e4f2ff'],
+ body_battery:['Body Battery','/ 100','battery','#c47a12','#fff1d9'],
+ sleep_seconds:['Sleep time','', 'sleep','#7655cb','#eee9ff'],
+ stress:['Stress','/ 100','wave','#c47a12','#fff1d9']
+};
+const zone=data.zone||'Asia/Kolkata', days=data.days||{}, keys=Object.keys(days).sort();
+const today=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+let day=keys.at(-1)||today,tab='Overview',range=7,exercise='';
+const date=d=>new Date(d+'T12:00:00Z'), move=(d,n)=>new Date(+date(d)+86400000*n).toISOString().slice(0,10);
+const label=(d,options={day:'numeric',month:'short'})=>date(d).toLocaleDateString('en-GB',{...options,timeZone:'UTC'});
+const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-GB',{maximumFractionDigits:1}):'—';
+const val=(m,n)=>m==='sleep_seconds'&&Number.isFinite(n)?Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m':fmt(n);
+const series=(m,d,n)=>Array.from({length:n},(_,i)=>days[move(d,i+1-n)]?.[m]??null);
+const avg=a=>{const v=a.filter(Number.isFinite);return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};
+const sessions=[...(data.sessions||[])].sort((a,b)=>(b.day+b.time).localeCompare(a.day+a.time));
+const activities=[...(data.activities||[])].sort((a,b)=>(b.day+b.time).localeCompare(a.day+a.time));
+const end=()=>day>=today?move(today,-1):day;
+const switcher=()=>'<div class="period">'+[7,14,28].map(n=>'<button data-range="'+n+'" aria-pressed="'+(range===n)+'">'+n+'D</button>').join('')+'</div>';
+let serial=0;
+function graph(values,color,big=false){
+ const id='fill'+serial++,nums=values.filter(Number.isFinite);
+ if(!nums.length)return '<small>No readings in this period</small>';
+ const max=Math.max(...nums),min=Math.min(...nums),width=big?380:200;
+ let x=i=>5+(width-10)*i/Math.max(1,values.length-1),y=v=>max===min?22:37-(v-min)/(max-min)*31;
+ let lines='',group=[];
+ function flush(){
+  if(!group.length)return;
+  let p=group.join(' ');
+  if(group.length===1)lines+='<circle cx="'+p.split(',')[0]+'" cy="'+p.split(',')[1]+'" r="1.7" fill="'+color+'"/>';
+  else lines+='<polygon points="'+group[0].split(',')[0]+',45 '+p+' '+group.at(-1).split(',')[0]+',45" fill="url(#'+id+')"/><polyline points="'+p+'" fill="none" stroke="'+color+'" stroke-width="2.4" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>';
+  group=[];
+ }
+ values.forEach((v,i)=>Number.isFinite(v)?group.push(x(i)+','+y(v)):flush());flush();
+ return '<svg class="'+(big?'chart':'spark')+'" viewBox="0 0 '+width+' 45" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".21"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs>'+lines+'</svg>';
+}
+function hero(){
+ const a=series('steps',day,7),peak=Math.max(...a,1),prior=avg(series('steps',move(day,-1),7));
+ return '<section class="hero">'+$('#ridge').innerHTML+'<div><div class="row"><span class="icon">'+icon('steps')+'</span> Daily steps</div><div class="big">'+fmt(a.at(-1))+'</div><small>Prior 7-day average · '+fmt(prior===null?null:Math.round(prior))+'</small></div><div class="bars">'+a.map((v,i)=>{
+ const d=move(day,i-6),title=label(d)+' · '+fmt(v)+' steps';
+ return '<button data-day="'+d+'" aria-label="'+title+'" title="'+title+'"><span class="track"><i style="height:'+(v===null?0:Math.max(2,v/peak*100))+'%"></i></span>'+label(d,{weekday:'short'})+'</button>';
+ }).join('')+'</div></section>';
+}
+function cards(names){
+ return '<div class="metrics">'+names.map(m=>{
+ const [name,unit,g,c,bg]=metrics[m];
+ return '<button data-metric="'+m+'" class="card metric" style="--accent:'+c+';--tint:'+bg+'"><span class="line"><span class="row label"><span class="icon">'+icon(g)+'</span>'+name+'</span><span class="faint">'+icon('arrow',15)+'</span></span><span><strong>'+val(m,days[day]?.[m])+'</strong> <small>'+unit+'</small></span>'+graph(series(m,day,14),c)+'</button>';
+ }).join('')+'</div>';
+}
+function comparison(names){
+ const d=end();
+ return '<section class="card"><div class="line"><h2>Daily averages</h2>'+switcher()+'</div><p class="muted subtitle">'+label(move(d,1-range))+' – '+label(d)+' · available readings only</p><div class="metriclist"><small>Metric</small><small>Prior '+range+'d</small><small>Last '+range+'d</small><small>Change</small>'+names.map(m=>{
+ const a=avg(series(m,move(d,-range),range)),b=avg(series(m,d,range)),diff=a===null||b===null?null:b-a;
+ return '<button data-metric="'+m+'">'+metrics[m][0]+'</button><span>'+val(m,a)+'</span><b>'+val(m,b)+'</b><span>'+(diff===null?'—':(diff>0?'+':'')+(m==='sleep_seconds'?fmt(Math.round(diff/60))+'m':fmt(diff)))+'</span>';
+ }).join('')+'</div></section>';
+}
+function load(s){
+ return s?.kg==null?'':fmt(s.kg)+' kg'+({assisted:' assistance',per_dumbbell:' per hand',machine:' machine',unspecified:' (basis unknown)'}[s.convention]||'');
+}
+function details(e){
+ const sets=e.sets||[],groups=[];
+ for(const s of sets){
+  const t=[load(s),s.reps!=null?fmt(s.reps)+' reps':'',s.hold_s!=null?fmt(s.hold_s)+' s':'',s.duration_s!=null?fmt(s.duration_s)+' s':'',esc(s.notes)].filter(Boolean).join(' · ')||'Details open';
+  if(groups.at(-1)?.t===t)groups.at(-1).count++;else groups.push({t,count:1});
+ }
+ const lines=groups.map(g=>(g.count>1?g.count+' × ':'')+g.t);
+ if(!sets.length)lines.push(load(e.reported_load)||'Set details open');
+ if(e.notes)lines.push(esc(e.notes));
+ return '<div class="item"><div class="line"><b>'+esc(e.name)+'</b><small>'+(sets.length?sets.length+' set'+(sets.length===1?'':'s'):'')+'</small></div><small>'+lines.join('<br>')+'</small></div>';
+}
+function summary(s){
+ const ex=s.exercises||[],n=ex.reduce((v,e)=>v+(e.sets?.length||0),0);
+ return '<button class="journal" data-session="'+sessions.indexOf(s)+'"><div class="line"><span class="row"><span class="icon">'+icon('gym')+'</span><span><b>'+label(s.day,{weekday:'short',day:'numeric',month:'short'})+' · '+esc(s.time)+'</b><br><small>'+(s.minutes!=null?fmt(Math.round(s.minutes))+' min · ':'')+ex.length+' movements · '+n+' logged sets</small></span></span>'+icon('arrow',17)+'</div></button>';
+}
+function latest(){
+ const s=sessions.find(s=>s.day<=day);
+ if(!s)return '<section class="card"><h2>Latest workout</h2><p class="muted">No confirmed workout through this date.</p></section>';
+ return '<section class="card"><div class="line"><h2>Latest workout</h2><button class="action" data-tab="Journal">View journal</button></div><div class="cut">'+summary(s)+'</div>'+(s.exercises||[]).slice(0,3).map(e=>{
+ const sets=e.sets||[],weights=sets.map(s=>s.kg).filter(Number.isFinite),hold=sets.map(s=>s.hold_s).filter(Number.isFinite),reps=sets.map(s=>s.reps);
+ let stat=load(e.reported_load);
+ if(weights.length)stat=sets.every(s=>s.convention==='assisted')?fmt(Math.min(...weights))+' kg assist':fmt(Math.max(...weights))+' kg peak';
+ else if(hold.length)stat=fmt(Math.max(...hold))+' s best';
+ else if(reps.length&&reps.every(Number.isFinite))stat=fmt(reps.reduce((a,b)=>a+b))+' reps';
+ return '<div class="line item"><b>'+esc(e.name)+'</b><small class="end">'+(stat||(sets.length?sets.length+' sets':'Logged'))+'</small></div>';
+ }).join('')+'</section>';
+}
+function strengthTrend(matches){
+ const entries=matches.slice().reverse().map(({s,e})=>{
+   const sets=e.sets||[], loads=sets.filter(v=>Number.isFinite(v.kg)),holds=sets.map(v=>v.hold_s).filter(Number.isFinite);
+   let kind='',v;
+   if(loads.length){
+     const basis=loads[0].convention;
+     if(loads.some(x=>x.convention!==basis))return null;
+     kind=({assisted:'Minimum assistance · kg',total:'Peak total load · kg',machine:'Peak machine load · kg',per_dumbbell:'Peak per hand · kg'})[basis];
+     v=(basis==='assisted'?Math.min:Math.max)(...loads.map(x=>x.kg));
+   }else if(holds.length){kind='Longest timed hold · s';v=Math.max(...holds)}
+   else if(sets.length&&sets.every(x=>Number.isFinite(x.reps))){kind='Repetitions';v=sets.reduce((n,x)=>n+x.reps,0)}
+   return kind?{v,kind,day:s.day}:null
+ }).filter(Boolean);
+ const kind=entries.at(-1)?.kind,points=entries.filter(x=>x.kind===kind);
+ if(points.length<2)return '';
+ return '<div class="cut"><small>'+esc(kind)+'</small><h2>'+fmt(points[0].v)+' → '+fmt(points.at(-1).v)+'</h2>'+graph(points.map(x=>x.v),'#188467',true)+'<div class="line muted"><span>'+label(points[0].day)+'</span><span>'+points.length+' entries</span><span>'+label(points.at(-1).day)+'</span></div></div>';
+}
+function training(){
+ const rows=sessions.filter(s=>s.day<=day).flatMap(s=>(s.exercises||[]).map(e=>({s,e})));
+ const names=[...new Set(rows.map(({e})=>e.name))];
+ if(!names.includes(exercise))exercise=names.find(name=>rows.filter(r=>r.e.name===name).length>1)||names[0];
+ const matches=rows.filter(r=>r.e.name===exercise);
+ const goals=(data.goals||[]).map(g=>'<div class="item"><b>'+esc(g.metric)+' · '+fmt(g.target)+' '+esc(g.unit)+'</b><small>Due '+esc(String(g.due||'').slice(0,10))+'</small></div>').join('');
+ return '<div class="pair"><section class="card"><h2>Exercise history</h2>'+(names.length?'<select id="exercise" aria-label="Choose exercise">'+names.map((n,i)=>'<option '+(n===exercise?'selected ':'')+'value="'+esc(n)+'">'+esc(n)+'</option>').join('')+'</select><p class="muted subtitle">Compare like grips and equipment. Assistance is counterweight.</p>'+strengthTrend(matches)+matches.map(({s,e})=>'<div class="cut"><button class="action" data-session="'+sessions.indexOf(s)+'">'+label(s.day,{day:'numeric',month:'short',year:'numeric'})+' ↗</button>'+details(e)+'</div>').join(''):'<p class="muted">No logged exercises through this date.</p>')+'</section><div class="stack">'+latest()+'<section class="card"><h2>Goals</h2>'+(goals||'<p class="muted">No saved targets yet.</p>')+'</section></div></div>';
+}
+function journal(){
+ return '<div class="pair"><section class="card"><h2>Workout journal</h2>'+ (sessions.filter(s=>s.day<=day).map(s=>'<div class="cut">'+summary(s)+'</div>').join('')||'<small>No confirmed sessions through this date.</small>')+'</section><section class="card"><h2>Garmin activities</h2>'+ (activities.filter(a=>a.day<=day).map(a=>'<div class="line item"><div><b>'+esc(a.name)+'</b><small>'+label(a.day)+' · '+esc(a.time)+'</small></div><span class="tag">'+(a.seconds==null?'—':fmt(Math.round(a.seconds/60))+' min')+'</span></div>').join('')||'<small>No activity through this date.</small>')+'</section></div>';
+}
+function show(title,body){
+ const modal=$('#detail');
+ modal.innerHTML='<div class="line dialoghead"><h2>'+title+'</h2><button class="icon" aria-label="Close" data-close>'+icon('close')+'</button></div>'+body;
+ if(!modal.open)modal.showModal();
+}
+function drill(m){
+ const [name,unit,,c]=metrics[m],a=series(m,day,range),values=a.filter(Number.isFinite);
+ show(name,'<div class="line"><h3>'+val(m,a.at(-1))+' '+unit+'</h3>'+switcher()+'</div>'+graph(a,c,true)+'<div class="line muted"><span>'+label(move(day,1-range))+'</span><span>'+label(day)+'</span></div><p class="muted cut">'+values.length+' of '+range+' days recorded · '+(day===today?'Today may be incomplete':'Through '+label(day))+'</p>'+a.reverse().map((n,i)=>'<div class="line item"><span>'+label(move(day,-i),{weekday:'short',day:'numeric',month:'short'})+'</span><b>'+val(m,n)+' '+unit+'</b></div>').join(''));
+ $('#detail').dataset.metric=m;
+}
+function render(){
+ const sections=['Overview','Training','Recovery','Journal'];
+ $('.tabs').innerHTML=sections.map(n=>'<button aria-pressed="'+(n===tab)+'" data-tab="'+n+'">'+n+'</button>').join('');
+ const sync=data.sync||{},recent=sync.day||keys.at(-1),title=tab==='Overview'?(today===day?'Today':'Overview'):tab;
+ const section=tab==='Overview'?'<div class="grid">'+hero()+cards(['sleep_score','resting_hr','hrv','body_battery'])+'</div><div class="grid lower">'+latest()+comparison(['steps','sleep_score','resting_hr','hrv'])+'</div>':tab==='Training'?training():tab==='Journal'?journal():'<div class="pair">'+cards(['sleep_seconds','sleep_score','resting_hr','hrv','stress','body_battery'])+'<div class="stack">'+comparison(['sleep_seconds','sleep_score','resting_hr','hrv','stress','body_battery'])+'<p class="muted">Select a reading for daily values. Mini charts cover 14 calendar days. Gaps indicate missing readings.</p></div></div>';
+ $('main').innerHTML='<div class="line head"><div><h1>'+title+'</h1><p class="status '+(recent!==today||sync.status==='failed'?'stale':'')+'">'+(recent?'Garmin through '+esc(recent):'No Garmin coverage')+(sync.status?' · '+esc(sync.status):'')+(sync.pending?' · '+fmt(sync.pending)+' pending':'')+'</p></div><label class="pill datepick">'+icon('date',16)+label(day,{day:'numeric',month:'short',year:'numeric'})+'<input id="date" aria-label="View through date" type="date" value="'+esc(day)+'" max="'+today+'"></label></div>'+section;
+ $('footer').textContent='Snapshot · '+(data.asOf?new Date(data.asOf).toLocaleString('en-GB',{timeZone:zone,day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Unknown')+' · '+zone;
+}
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b)return;
+ const d=b.dataset;
+ if(d.tab){tab=d.tab;render();window.scrollTo(0,0)}
+ if(d.range){range=Number(d.range);if($('#detail').open)drill($('#detail').dataset.metric);render()}
+ if(d.metric)drill(d.metric);
+ if(d.day){day=d.day;render()}
+ if(d.session!==undefined){
+  const s=sessions[Number(d.session)];
+  show('Workout · '+label(s.day),'<p class="muted">'+esc(s.time)+' · '+(s.minutes!=null?fmt(Math.round(s.minutes))+' min':'Duration unavailable')+'</p>'+(s.exercises||[]).map(details).join(''));
+ }
+ if(d.close!==undefined)$('#detail').close();
+});
+document.addEventListener('change',ev=>{
+ const t=ev.target;
+ if(t.id==='date'&&t.value&&t.validity.valid){day=t.value;render()}
+ if(t.id==='exercise'){exercise=t.value;render()}
+});
+$('#demo').hidden=!data.synthetic;
+render();
+})();
+</script>
+<style>
+#gate,#compose{margin:auto;color:#173b35;background:#f7faf7;width:min(90vw,420px);border:0;border-radius:24px;box-shadow:0 22px 60px #092f3830;padding:28px;box-sizing:border-box}
+#gate::backdrop,#compose::backdrop{background:#102e2bce}
+#gate h1,#compose h2{font-size:27px;line-height:1.2;margin:12px 0}
+#gate p,#compose p{font:15px/1.5 system-ui;margin:14px 0}
+#gate input,#compose input,#compose textarea{display:block;width:100%;box-sizing:border-box;font:16px system-ui;background:white;color:#153c35;margin:8px 0 18px;border:1px solid #bccdc6;padding:13px;border-radius:12px}
+#gate button,#compose button{padding:12px 18px;border-radius:22px;background:#153c35;color:white;font-size:15px}
+#compose button[type=button]{background:#e4eeea;color:#153c35}
+#compose textarea{min-height:150px}
+</style>
+<dialog id="compose"><form id="entry"><h2>Log a workout</h2>
+<p>Paste your notes or a structured draft from ChatGPT. Preview only. Nothing is saved or sent.</p>
+<label>Workout date<input type="date" required id="dateInput"></label>
+<label>Workout note<textarea id="noteInput" required maxlength="8000"></textarea></label>
+<button id="send">Preview entry</button> <button type="button" id="cancel">Close</button>
+<p role="status" id="receipt"></p></form></dialog>
+<script>
+    const get=id=>document.getElementById(id);
+    get('log-workout').onclick=()=>{get('dateInput').value=get('date').value;get('compose').showModal()};
+    get('cancel').onclick=()=>get('compose').close();
+    get('entry').onsubmit=e=>{e.preventDefault();get('receipt').textContent='Preview only · '+get('dateInput').value+' · '+get('noteInput').value};
+    </script></body>
+</html>
