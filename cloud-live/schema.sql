@@ -1,0 +1,7 @@
+CREATE TABLE owner_approval(digest TEXT PRIMARY KEY,expires INTEGER DEFAULT(unixepoch()+300));
+CREATE TABLE history(k TEXT PRIMARY KEY,body TEXT NOT NULL,digest TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE feed(day TEXT,stream TEXT,body TEXT NOT NULL,updated TEXT NOT NULL,PRIMARY KEY(day,stream)) WITHOUT ROWID;
+CREATE TABLE notes(id TEXT PRIMARY KEY,day TEXT,source TEXT,body TEXT,test INTEGER,received TEXT,revision INTEGER DEFAULT 1,status TEXT DEFAULT 'pending');
+CREATE INDEX notes_day ON notes(day);
+CREATE TABLE runs(day TEXT PRIMARY KEY,started TEXT,status TEXT);
+CREATE TABLE config(k TEXT PRIMARY KEY,v TEXT);

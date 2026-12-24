@@ -50,3 +50,15 @@ htmlcov/
 portal-config.json
 **/state/portal-*
 **/exports/
+
+# Cloud source only. Keep keys, configuration and generated bundles private.
+!/cloud-live/.gitignore
+!/cloud-preflight/.gitignore
+!/cloud-preflight/*.mjs
+!/cloud-preflight/*.sql
+!/cloud-preflight/package.json
+!/cloud-preflight/package-lock.json
+!/cloud-synthetic/*.mjs
+!/cloud-synthetic/*.sql
+node_modules/
+*.hobs

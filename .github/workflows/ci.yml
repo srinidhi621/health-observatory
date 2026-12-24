@@ -1,0 +1,55 @@
+name: Health Observatory CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: health-observatory-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.16"
+          enable-cache: true
+      - name: Resolve dependencies when the repository has no lock yet
+        run: |
+          if [[ ! -f uv.lock ]]; then
+            uv lock
+          fi
+      - name: Install dependencies from the lock
+        run: uv sync --locked --all-groups
+      - name: Lint
+        run: uv run --locked ruff check .
+      - name: Exercise synthetic data path
+        run: |
+          uv run --locked observatory demo "$RUNNER_TEMP/health-observatory-demo"
+          uv run --locked observatory --data-dir "$RUNNER_TEMP/health-observatory-demo" quality
+      - name: Run tests
+        run: uv run --locked pytest
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Scan repository history with Gitleaks
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --volume "$GITHUB_WORKSPACE:/repo" \
+            --workdir /repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb \
+            git --redact --verbose --exit-code 1 /repo
