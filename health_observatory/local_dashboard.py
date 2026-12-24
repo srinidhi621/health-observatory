@@ -131,7 +131,7 @@ def render_day(store, day, token, message=""):
     )
     parts = [
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Workout log · Health Observatory</title>',
-        f"<style>{CSS}</style></head><body><main><nav><strong>Health Observatory</strong><a href="/progress">Progress</a>{preview_link}</nav>",
+        f'<style>{CSS}</style></head><body><main><nav><strong>Health Observatory</strong><a href="/progress">Progress</a>{preview_link}</nav>',
         "<header><h1>Workout log</h1><p>Save your exercises now. Match them to Garmin when both recordings are available.</p></header>",
     ]
     if store.synthetic:
