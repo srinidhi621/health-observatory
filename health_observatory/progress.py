@@ -1,10 +1,33 @@
 """Small read model shared by the local dashboard and encrypted phone snapshot."""
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
 from .store import atomic, packed, tz
+
+
+def _training_records(db):
+    # Read current revisions only. Never export narration, identifiers, or free-text notes.
+    exercises, sets, goals = {}, {}, []
+    for kind, rid, sid, raw in db.execute("""
+        SELECT kind,id,session,payload FROM records WHERE kind IN ('exercise','set','goal')
+        ORDER BY json_extract(payload,'$.order'),updated"""):
+        obj = json.loads(raw)
+        if kind == "exercise" and obj.get("phase", "work") == "work":
+            exercises.setdefault(sid, []).append((rid, obj))
+        elif kind == "set":
+            fields = ("reps", "kg", "convention", "hold_s", "duration_s", "implements")
+            detail = {k: obj[k] for k in fields if k in obj}
+            # Preserve reported rep ranges only, never arbitrary notes.
+            match = re.match(r"^(\d{1,4})[–-](\d{1,4}) reps\b", obj.get("notes", ""))
+            if match:
+                detail["notes"] = match[0]
+            sets.setdefault(obj["exercise"], []).append(detail)
+        elif kind == "goal":
+            goals.append({key: obj[key] for key in ("metric", "target", "unit", "due")})
+    return exercises, sets, goals
 
 
 def snapshot(store):
@@ -13,7 +36,7 @@ def snapshot(store):
     def local(t):
         return datetime.fromisoformat(t).astimezone(zone)
 
-    days, activities, sessions, goals = {}, [], [], []
+    days, activities, sessions = {}, [], []
     with store.db() as db:
         for at, metric, value in db.execute("""
             SELECT at,metric,value FROM observations WHERE kind='daily' AND value IS NOT NULL
@@ -33,26 +56,7 @@ def snapshot(store):
                     "seconds": seconds,
                 }
             )
-        # Read current revisions only. Never export narration, identifiers, or free-text notes.
-        exercises, sets = {}, {}
-        for kind, rid, sid, raw in db.execute("""
-            SELECT kind,id,session,payload FROM records WHERE kind IN ('exercise','set','goal')
-            ORDER BY json_extract(payload,'$.order'),updated"""):
-            obj = json.loads(raw)
-            if kind == "exercise" and obj.get("phase", "work") == "work":
-                exercises.setdefault(sid, []).append((rid, obj))
-            if kind == "set":
-                fields = ("reps", "kg", "convention", "hold_s", "duration_s", "implements")
-                detail = {k: obj[k] for k in fields if k in obj}
-                # Preserve reported rep ranges only, never arbitrary notes.
-                import re
-
-                match = re.match(r"^(\d{1,4})[–-](\d{1,4}) reps\b", obj.get("notes", ""))
-                if match:
-                    detail["notes"] = match[0]
-                sets.setdefault(obj["exercise"], []).append(detail)
-            if kind == "goal":
-                goals.append({key: obj[key] for key in ("metric", "target", "unit", "due")})
+        exercises, sets, goals = _training_records(db)
         for sid, raw in db.execute("SELECT id,payload FROM records WHERE kind='session' ORDER BY at"):
             session = json.loads(raw)
             start = local(session["at"])
@@ -102,10 +106,14 @@ def render(data):
     return template.replace("/*PROGRESS_DATA*/", packed(data).replace("<", r"\u003c"))
 
 
-def export(store):
+def export(store, data=None):
+    if data is None:
+        data = snapshot(store)
+    if data["synthetic"] is not store.synthetic:
+        raise ValueError("Snapshot environment mismatch")
     path = store.root / "exports/progress.html"
     path.parent.mkdir(mode=0o700, exist_ok=True)
-    page = render(snapshot(store)).replace(
+    page = render(data).replace(
         "</body>",
         """<script>
     document.getElementById("log-workout").onclick=()=>location.href="http://127.0.0.1:8501/";

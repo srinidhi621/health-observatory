@@ -62,3 +62,5 @@ portal-config.json
 !/cloud-synthetic/*.sql
 node_modules/
 *.hobs
+!/tests/portal-roundtrip.mjs
+!/docs/health-observatory-explainer.html

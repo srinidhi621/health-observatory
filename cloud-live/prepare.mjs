@@ -19,10 +19,18 @@ export function prepare(){
   else o.activities.push({name:item.metric,start:item.at,end:item.until,activity:item.activity})
  }
  const records=db.prepare("SELECT id,kind,session,revision,payload,"+date+" day FROM records").all()
+ const items=new Map()
  for(const r of records){
-  const p=JSON.parse(r.payload)
-  if(r.kind==='workout_note')info(p.day||r.day).notes.push({id:r.id,revision:r.revision,...p})
-  if(r.kind==='session')info(r.day).sessions.push({id:r.id,...p,items:records.filter(q=>q.session===r.id&&['exercise','set','bookends'].includes(q.kind)).map(q=>({id:q.id,kind:q.kind,...JSON.parse(q.payload)}))})
+  if(!['exercise','set','bookends'].includes(r.kind))continue
+  if(!items.has(r.session))items.set(r.session,[])
+  items.get(r.session).push({id:r.id,kind:r.kind,...JSON.parse(r.payload)})
+ }
+ for(const r of records){
+  if(r.kind==='workout_note'){
+   const note=JSON.parse(r.payload)
+   info(note.day||r.day).notes.push({id:r.id,revision:r.revision,...note})
+  }
+  if(r.kind==='session')info(r.day).sessions.push({id:r.id,...JSON.parse(r.payload),items:items.get(r.id)||[]})
  }
  for(const [d,o] of days)entries.set('day/'+d,JSON.stringify(o))
  let chunk=[],group='',part=0,count=0
@@ -30,7 +38,10 @@ export function prepare(){
   if(!chunk.length)return
   const k='block/'+group+'/'+part++
   entries.set(k,gzipSync(JSON.stringify(chunk)).toString('base64'))
-  index.set(group,(index.get(group)||0)+chunk.length)
+  const day=group.slice(0,10),metric=group.slice(11)
+  if(!index.has(day))index.set(day,new Map())
+  const counts=index.get(day)
+  counts.set(metric,(counts.get(metric)||0)+chunk.length)
   count+=chunk.length;chunk=[]
  }
  for(const row of db.prepare("SELECT "+date+" d,* FROM observations ORDER BY d,kind,metric,at,id").iterate()){
@@ -40,7 +51,10 @@ export function prepare(){
  }
  flush()
  assert.equal(count,db.prepare('SELECT count(*) n FROM observations').get().n)
- for(const d of days.keys())entries.set('index/'+d,JSON.stringify([...index].filter(([k])=>k.startsWith(d+'/')).map(([k,n])=>[k.slice(11),n])))
+ // Include days that have only samples, so read_day can locate their history pages.
+ for(const d of new Set([...days.keys(),...index.keys()])){
+  entries.set('index/'+d,JSON.stringify(Array.from(index.get(d)||[])))
+ }
  db.close()
  const packets=[]
  let list=[],size=0

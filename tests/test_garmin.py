@@ -359,3 +359,52 @@ def test_synthetic_store_rejects_live_client_but_allows_injected_mock(tmp_path):
         streams=["daily"],
     )
     assert detail["pending_activity_files"] == 0
+
+
+def test_watch_summary_reaches_paired_browser_and_note_returns(store, tmp_path, monkeypatch):
+    """Exercise the real portal Worker and unlock form with disposable pairing material."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    from health_observatory import relay
+    from portal.build import compile_page
+
+    node = shutil.which("node")
+    if not node or int(subprocess.check_output([node, "-p", "process.versions.node.split('.')[0]"])) < 22:
+        pytest.skip("The portal integration check needs Node 22 or later")
+
+    monkeypatch.setenv("HEALTH_LOOKBACK_DAYS", "1")
+    day = "2030-01-02"
+    api = MockApi(lambda path, params: response([{"calendarDate": day, "totalSteps": 12345}]))
+    sync(
+        store,
+        store.job("sync"),
+        api=api,
+        spec=api_spec({STREAMS["daily"][0]: ["calendarDate"]}),
+        streams=["daily"],
+        today=date.fromisoformat(day),
+    )
+    config = relay.provision(store)
+    assert config["synthetic"]
+    worker = tmp_path / "worker.mjs"
+    worker.write_text(compile_page({**config, "origin": "https://portal.invalid"}))
+    pairing = relay.state(store, "pairing.txt").read_text()
+    key = bytes.fromhex(pairing)
+    packet = {
+        "pairing": pairing,
+        "publisher": relay.state(store, "publisher").read_text(),
+        "report": relay.bundle(store, key),
+        "day": day,
+    }
+    result = subprocess.run(
+        [node, Path(__file__).with_name("portal-roundtrip.mjs"), worker],
+        input=json.dumps(packet),
+        text=True,
+        capture_output=True,
+        timeout=20,
+        check=True,
+    )
+    note = json.loads(result.stdout)
+    relay.receive(store, key, note["body"], note["event"])
+    assert relay.snapshot(store)["sync"]["pending"] == 1

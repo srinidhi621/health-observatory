@@ -88,19 +88,23 @@ def provision(store):
         }
 
 
-def bundle(store, key):
-    data = snapshot(store)
+def bundle(store, key, data=None):
+    if data is None:
+        data = snapshot(store)
+    if data["synthetic"] is not store.synthetic:
+        raise ValueError("Snapshot environment mismatch")
+    key_digest = hashlib.sha256(key).hexdigest()
     stable = packed({k: v for k, v in data.items() if k != "asOf"}).encode()
     digest = hashlib.sha256(stable).hexdigest()
     cache = state(store, "cache")
     if cache.exists():
         previous = json.loads(cache.read_text())
-        if previous["digest"] == digest and previous["key"] == hashlib.sha256(key).hexdigest():
+        if previous["digest"] == digest and previous["key"] == key_digest:
             return previous["body"]
     body = seal(key, "progress", gzip.compress(packed(data).encode()))
     if len(body) > 850000:
         raise ValueError("Snapshot size limit")
-    atomic(cache, packed({"digest": digest, "key": hashlib.sha256(key).hexdigest(), "body": body}).encode())
+    atomic(cache, packed({"digest": digest, "key": key_digest, "body": body}).encode())
     return body
 
 
@@ -183,11 +187,13 @@ def cycle(store, github=True):
                     rejected += 1
                     continue
                 client.delete(path).raise_for_status()
-            body = bundle(store, key)
+            # Read once so the phone and local export reflect the same database revision.
+            data = snapshot(store)
+            body = bundle(store, key, data)
             digest = hashlib.sha256(body.encode()).hexdigest()
             if status["digest"] != digest:
                 client.put("/api/progress", content=body).raise_for_status()
-            export(store)
+            export(store, data)
             # Limit Git history growth to one successful publication per local day.
             today = str(datetime.now(tz()).date())
             marker = state(store, "mirrored")

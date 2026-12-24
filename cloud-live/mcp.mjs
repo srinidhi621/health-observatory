@@ -39,24 +39,40 @@ async function execute(db,name,a){
   const row=await db.prepare('SELECT body,updated FROM feed WHERE day=? AND stream=?').bind(a.day,a.stream).first()
   return row?{updated:row.updated,data:JSON.parse(row.body)}:{missing:true}
  }
- const record=JSON.parse(await get('day/'+a.day))||{day:a.day}
- const index=JSON.parse(await get('index/'+a.day))||[]
- const feed=await many('SELECT stream,updated,CASE WHEN stream IN (\'daily\',\'sleep\',\'activities\') THEN body END body FROM feed WHERE day=?',a.day)
+ if(name!=='read_day')throw Error()
+ return readDay(db,a.day)
+}
+
+async function readDay(db,day){
+ // One D1 round trip. Leave large raw streams in D1 until a caller asks for one.
+ const [history,feed,notes]=await db.batch([
+  db.prepare('SELECT k,body FROM history WHERE k IN (?,?)').bind('day/'+day,'index/'+day),
+  db.prepare(`SELECT stream,updated,
+      CASE WHEN stream IN ('daily','sleep','activities') THEN body END body
+      FROM feed WHERE day=?`).bind(day),
+  db.prepare('SELECT id,source,body,revision,status FROM notes WHERE day=? AND test=0').bind(day)
+ ])
+ const records=new Map(history.results.map(row=>[row.k,JSON.parse(row.body)]))
  const recent={}
- for(const row of feed)if(row.body){
+ for(const row of feed.results){
+  if(!row.body)continue
   const src=JSON.parse(row.body)
   if(row.stream==='daily')recent.daily=Object.fromEntries(Object.entries(src).filter(([k,v])=>typeof v==='number'))
   if(row.stream==='sleep'){const d=src.dailySleepDTO||src;recent.sleep={seconds:d.sleepTimeSeconds,score:d.sleepScores?.overall?.value,deep:d.deepSleepSeconds,rem:d.remSleepSeconds,light:d.lightSleepSeconds}}
   if(row.stream==='activities'&&Array.isArray(src))recent.activities=src.map(x=>({id:x.activityId,startGMT:x.startTimeGMT,name:x.activityType?.typeKey||x.activityName,duration:x.duration}))
  }
- return {historical:record,index,recent,streams:feed.map(({stream,updated})=>({stream,updated})),pending:await many('SELECT id,source,body,revision,status FROM notes WHERE day=? AND test=0',a.day)}
+ return {
+  historical:records.get('day/'+day)??{day},
+  index:records.get('index/'+day)??[],
+  recent,
+  streams:feed.results.map(({stream,updated})=>({stream,updated})),
+  pending:notes.results
+ }
 }
 export async function mcp(req,env){
  if(req.method!=='POST')return new Response(null,{status:405})
  if(req.headers.has('origin')||!req.headers.get('content-type')?.startsWith('application/json'))return new Response(null,{status:403})
  const r=await req.json().catch(()=>null)
- const method=['initialize','notifications/initialized','ping','tools/list','tools/call','resources/list','prompts/list'].includes(r?.method)?r.method:'other'
- console.log('Authenticated MCP',method)
  const error=(code,message)=>Response.json({jsonrpc:'2.0',id:r?.id??null,error:{code,message}})
  if(r?.jsonrpc!=='2.0')return error(-32600,'Invalid request')
  const reply=result=>Response.json({jsonrpc:'2.0',id:r?.id??null,result},{headers:{'cache-control':'private,no-store'}})

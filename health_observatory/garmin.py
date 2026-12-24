@@ -137,30 +137,33 @@ class Garmin:
                     return r
                 if n == 3:
                     r.raise_for_status()
-                delay = r.headers.get("Retry-After")
-                if delay is None and r.status_code == 429:
-                    try:
-                        delay = r.json().get("retryInSeconds")
-                    except (ValueError, AttributeError):
-                        pass
-                if delay is not None:
-                    try:
-                        wait = float(delay)
-                    except (TypeError, ValueError):
-                        try:
-                            wait = parsedate_to_datetime(delay).timestamp() - time.time()
-                        except (TypeError, ValueError, OverflowError):
-                            wait = 2**n
-                    if wait > 120:
-                        r.raise_for_status()
-                else:
-                    wait = 2**n
+                wait = _retry_seconds(r, 2**n)
+                if wait > 120:
+                    r.raise_for_status()
                 self.sleep(max(0, wait))
             except httpx.TransportError:
                 if n == 3:
                     raise
                 self.sleep(2**n)
         raise RuntimeError("Retry limit")
+
+
+def _retry_seconds(response, fallback):
+    delay = response.headers.get("Retry-After")
+    if delay is None and response.status_code == 429:
+        try:
+            delay = response.json().get("retryInSeconds")
+        except (ValueError, AttributeError):
+            return fallback
+    if delay is None:
+        return fallback
+    try:
+        return float(delay)
+    except (TypeError, ValueError):
+        try:
+            return parsedate_to_datetime(delay).timestamp() - time.time()
+        except (TypeError, ValueError, OverflowError):
+            return fallback
 
 
 def supports(spec, path, params):
@@ -170,6 +173,69 @@ def supports(spec, path, params):
     fields = {p["name"] for p in op.get("parameters", []) if p.get("in") == "query"}
     required = {p["name"] for p in op.get("parameters", []) if p.get("in") == "query" and p.get("required")}
     return set(params) <= fields and required <= set(params)
+
+
+_IMPORT_ERRORS = (httpx.HTTPError, ValueError, KeyError, TypeError, OSError, RuntimeError)
+
+
+def _reason(exc):
+    return getattr(getattr(exc, "response", None), "status_code", None) or type(exc).__name__
+
+
+def _import_day(store, loader, api, stream, day):
+    path, template = STREAMS[stream]
+    url = path.format(calendarDate=day, startDate=day, endDate=day)
+    params = {k: day if v == "day" else v for k, v in template.items()}
+    for page in range(100):
+        response = api.get(url, params)
+        if response.status_code == 204 or not response.content:
+            return
+        data = response.json()
+        if data is None:
+            return
+        loader.scan(io.BytesIO(response.content), f"{stream}/{day}/{page}.json", day=day)
+        if stream != "activities":
+            return
+        if not isinstance(data, list):
+            raise TypeError("Unrecognized page")
+        with store.db(True) as db:
+            db.executemany(
+                "INSERT OR IGNORE INTO pending_files(activity_id,day,status) VALUES(?,?,'pending')",
+                ((str(int(item["activityId"])), day) for item in data),
+            )
+        if len(data) < params["limit"]:
+            return
+        params["start"] += len(data)
+    raise ValueError("Activity pagination limit")
+
+
+def _import_activity(store, job, loader, api, row, failures):
+    # Try both downloads independently so a missing summary never blocks the original FIT.
+    aid = row["activity_id"]
+    detail_ok = False
+    try:
+        detail = api.get(DETAIL.format(activityId=aid))
+        if detail.content:
+            loader.scan(io.BytesIO(detail.content), f"activities/{aid}/summary.json", day=row["day"])
+        detail_ok = True
+    except _IMPORT_ERRORS as exc:
+        failures.append(["activity_detail", aid, _reason(exc)])
+    try:
+        original = api.get(ORIGINAL.format(activityId=aid))
+        if original.status_code != 200 or not original.content:
+            return False
+        path = f"activities/{aid}/original.fit"
+        loader.scan(io.BytesIO(original.content), path, activity=aid)
+        with store.db() as db:
+            decoded = db.execute(
+                "SELECT 1 FROM files WHERE job=? AND path LIKE ? AND format='fit' "
+                "AND status IN ('processed','partial') LIMIT 1",
+                (job, path + "%"),
+            ).fetchone()
+        return detail_ok and decoded is not None
+    except _IMPORT_ERRORS as exc:
+        failures.append(["activity_file", aid, _reason(exc)])
+        return False
 
 
 def sync(store, job, api=None, spec=None, today=None, streams=None):
@@ -198,35 +264,8 @@ def _sync(store, job, api, spec, today, streams):
             day = (date.fromisoformat(last[0]) if last else today) - timedelta(days=overlap - 1)
             while day <= today:
                 d = day.isoformat()
-                url = path.format(calendarDate=d, startDate=d, endDate=d)
-                params = {k: d if v == "day" else v for k, v in template.items()}
                 try:
-                    count = 0
-                    while True:
-                        res = api.get(url, params)
-                        if res.status_code == 204 or not res.content:
-                            break
-                        data = res.json()
-                        if data is None:
-                            break
-                        loader.scan(io.BytesIO(res.content), f"{stream}/{d}/{count}.json", day=d)
-                        if stream != "activities":
-                            break
-                        if not isinstance(data, list):
-                            raise TypeError("Unrecognized page")
-                        with store.db(True) as db:
-                            for a in data:
-                                aid = str(int(a["activityId"]))
-                                db.execute(
-                                    "INSERT OR IGNORE INTO pending_files(activity_id,day,status) VALUES(?,?,'pending')",
-                                    (aid, d),
-                                )
-                        if len(data) < params["limit"]:
-                            break
-                        count += 1
-                        if count >= 100:
-                            raise ValueError("Activity pagination limit")
-                        params["start"] += len(data)
+                    _import_day(store, loader, api, stream, d)
                     with store.db(True) as db:
                         db.execute(
                             "INSERT INTO watermarks VALUES(?,?) ON CONFLICT(stream) DO UPDATE SET day=max(day,excluded.day)",
@@ -235,9 +274,8 @@ def _sync(store, job, api, spec, today, streams):
                         db.execute(
                             "INSERT OR REPLACE INTO attempts VALUES(?,?,?,?)", (stream, d, "ok", now())
                         )
-                except (httpx.HTTPError, ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
-                    status = getattr(getattr(exc, "response", None), "status_code", None)
-                    failures.append([stream, d, status or type(exc).__name__])
+                except _IMPORT_ERRORS as exc:
+                    failures.append([stream, d, _reason(exc)])
                     with store.db(True) as db:
                         db.execute(
                             "INSERT OR REPLACE INTO attempts VALUES(?,?,?,?)", (stream, d, "failed", now())
@@ -248,51 +286,14 @@ def _sync(store, job, api, spec, today, streams):
             waiting = db.execute(
                 "SELECT * FROM pending_files WHERE status!='complete' ORDER BY attempts,day LIMIT 100"
             ).fetchall()
+        downloads_supported = all(supports(spec, path, {}) for path in (DETAIL, ORIGINAL))
         for row in waiting:
             aid = row["activity_id"]
             state = "pending"
-            detail_ok = False
-            fit_ok = False
-            if not all(supports(spec, p, {}) for p in (DETAIL, ORIGINAL)):
+            if not downloads_supported:
                 failures.append(["activity", aid, "contract_unsupported"])
-            else:
-                try:
-                    res = api.get(DETAIL.format(activityId=aid))
-                    if res.content:
-                        loader.scan(
-                            io.BytesIO(res.content), f"activities/{aid}/summary.json", day=row["day"]
-                        )
-                    detail_ok = True
-                except (httpx.HTTPError, ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
-                    failures.append(
-                        [
-                            "activity_detail",
-                            aid,
-                            getattr(getattr(exc, "response", None), "status_code", None)
-                            or type(exc).__name__,
-                        ]
-                    )
-                try:
-                    res = api.get(ORIGINAL.format(activityId=aid))
-                    if res.status_code == 200 and res.content:
-                        loader.scan(io.BytesIO(res.content), f"activities/{aid}/original.fit", activity=aid)
-                        with store.db() as db:
-                            parsed = db.execute(
-                                "SELECT 1 FROM files WHERE job=? AND path LIKE ? AND format='fit' AND status IN ('processed','partial') LIMIT 1",
-                                (job, f"activities/{aid}/original.fit%"),
-                            ).fetchone()
-                        fit_ok = bool(parsed)
-                except (httpx.HTTPError, ValueError, KeyError, TypeError, OSError, RuntimeError) as exc:
-                    failures.append(
-                        [
-                            "activity_file",
-                            aid,
-                            getattr(getattr(exc, "response", None), "status_code", None)
-                            or type(exc).__name__,
-                        ]
-                    )
-                if detail_ok and fit_ok:
-                    state = "complete"
+            elif _import_activity(store, job, loader, api, row, failures):
+                state = "complete"
             with store.db(True) as db:
                 db.execute(
                     "UPDATE pending_files SET status=?,attempts=attempts+1 WHERE activity_id=?",
